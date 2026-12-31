@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -237,5 +238,166 @@ func TestConcurrentCommitsKeepChainIntact(t *testing.T) {
 	}
 	if !res.ChainIntact || res.TotalBlocks != n || res.FailedBlocks != 0 {
 		t.Errorf("chain after %d concurrent commits: intact=%v total=%d failed=%d", n, res.ChainIntact, res.TotalBlocks, res.FailedBlocks)
+	}
+}
+
+// A locked case must not give up, change or delete a single record through
+// that record's own ID either. Every such binding is listed here; a new one
+// has to be added to both the gate and this test.
+func TestLockedCaseRefusesSingleRecords(t *testing.T) {
+	a, caseID := newTestApp(t)
+
+	ev, err := a.AddEvidence(services.AddEvidenceRequest{CaseID: caseID, Name: "laptop"})
+	if err != nil {
+		t.Fatalf("add evidence: %v", err)
+	}
+	note, err := a.CommitNote(services.CommitNoteRequest{CaseID: caseID, Content: "contact at evil.example.com"})
+	if err != nil {
+		t.Fatalf("commit note: %v", err)
+	}
+	task, err := a.CreateTask(caseID, "image the laptop", "", nil)
+	if err != nil {
+		t.Fatalf("create task: %v", err)
+	}
+	fact, err := a.CreateCaseFact(models.CreateCaseFactRequest{CaseID: caseID, Type: models.PredefinedFactTypes[0], Label: "host", Value: "WS-01"})
+	if err != nil {
+		t.Fatalf("create fact: %v", err)
+	}
+	entry, err := a.CreateTimelineEntry(models.CreateTimelineEntryRequest{CaseID: caseID, Timestamp: "2026-12-31T10:00:00Z", EventDescription: "logon"})
+	if err != nil {
+		t.Fatalf("create timeline entry: %v", err)
+	}
+	ind, err := a.MarkManualIOC(caseID, note.BlockID, "domain", "evil.example.com")
+	if err != nil {
+		t.Fatalf("mark indicator: %v", err)
+	}
+	indicators, err := a.GetCaseIndicators(caseID, true)
+	if err != nil || len(indicators) == 0 {
+		t.Fatalf("list indicators: %d, err=%v (upsert result %+v)", len(indicators), err, ind)
+	}
+	indicatorID := indicators[0].IndicatorID
+	tag, err := a.CreateTag(services.CreateTagRequest{Name: "guard-test", Color: "#000000"})
+	if err != nil {
+		t.Fatalf("create tag: %v", err)
+	}
+
+	calls := map[string]func() error{
+		"GetEvidence": func() error { _, err := a.GetEvidence(ev.EvidenceItemID); return err },
+		"UpdateEvidenceStatus": func() error {
+			_, err := a.UpdateEvidenceStatus(services.UpdateEvidenceStatusRequest{EvidenceItemID: ev.EvidenceItemID})
+			return err
+		},
+		"AddCustodyEntry": func() error {
+			_, err := a.AddCustodyEntry(services.AddCustodyEntryRequest{EvidenceItemID: ev.EvidenceItemID})
+			return err
+		},
+		"UpdateEvidenceCurrentLocation": func() error { return a.UpdateEvidenceCurrentLocation(ev.EvidenceItemID, "", "locker") },
+		"UpdateEvidenceArchiveLocation": func() error { return a.UpdateEvidenceArchiveLocation(ev.EvidenceItemID, "vault") },
+		"TagEvidence": func() error {
+			return a.TagEvidence(services.TagEvidenceRequest{EvidenceItemID: ev.EvidenceItemID, TagID: tag.TagID})
+		},
+		"UntagEvidence": func() error {
+			return a.UntagEvidence(services.TagEvidenceRequest{EvidenceItemID: ev.EvidenceItemID, TagID: tag.TagID})
+		},
+		"TagBlock":              func() error { return a.TagBlock(services.TagBlockRequest{BlockID: note.BlockID, TagID: tag.TagID}) },
+		"UntagBlock":            func() error { return a.UntagBlock(services.TagBlockRequest{BlockID: note.BlockID, TagID: tag.TagID}) },
+		"GetBlockIndicators":    func() error { _, err := a.GetBlockIndicators(note.BlockID); return err },
+		"GetLinkedTasks":        func() error { _, err := a.GetLinkedTasks(note.BlockID); return err },
+		"UpdateIndicatorStatus": func() error { return a.UpdateIndicatorStatus(indicatorID, "confirmed") },
+		"UpdateIndicatorType":   func() error { _, err := a.UpdateIndicatorType(indicatorID, "url", false); return err },
+		"PromoteIndicatorToFact": func() error {
+			_, err := a.PromoteIndicatorToFact(indicatorID, models.CreateCaseFactRequest{CaseID: caseID})
+			return err
+		},
+		"RestorePromotedIndicator": func() error { _, err := a.RestorePromotedIndicator(indicatorID); return err },
+		"GetIndicatorLinkedFacts":  func() error { _, err := a.GetIndicatorLinkedFacts(indicatorID); return err },
+		"UpdateCaseFact":           func() error { _, err := a.UpdateCaseFact(fact.FactID, models.UpdateCaseFactRequest{}); return err },
+		"DeleteCaseFact":           func() error { return a.DeleteCaseFact(fact.FactID) },
+		"UpdateTimelineEntry": func() error {
+			_, err := a.UpdateTimelineEntry(models.UpdateTimelineEntryRequest{EntryID: entry.EntryID})
+			return err
+		},
+		"DeleteTimelineEntry": func() error { return a.DeleteTimelineEntry(entry.EntryID) },
+		"UpdateTaskStatus":    func() error { return a.UpdateTaskStatus(task.TaskID, "complete") },
+		"UpdateTask":          func() error { return a.UpdateTask(task.TaskID, "x", "", nil) },
+		"DeleteTask":          func() error { return a.DeleteTask(task.TaskID) },
+		"LinkNoteToTask":      func() error { return a.LinkNoteToTask(task.TaskID, note.BlockID) },
+		"UnlinkNoteFromTask":  func() error { return a.UnlinkNoteFromTask(task.TaskID, note.BlockID) },
+		"ListNotes":           func() error { _, err := a.ListNotes(caseID); return err },
+		"ListEvidenceNotes":   func() error { _, err := a.ListEvidenceNotes(caseID, ev.EvidenceItemID); return err },
+		"GetAttachment":       func() error { _, err := a.GetAttachment(caseID, "0a1b2c3d-1111-2222-3333-444455556666"); return err },
+		"SaveAttachment":      func() error { _, err := a.SaveAttachment(services.SaveAttachmentRequest{CaseID: caseID}); return err },
+	}
+
+	if err := a.LockCase(caseID); err != nil {
+		t.Fatalf("lock case: %v", err)
+	}
+	for name, call := range calls {
+		if err := call(); !errors.Is(err, errCaseLocked) {
+			t.Errorf("%s on a locked case: err = %v, want errCaseLocked", name, err)
+		}
+	}
+
+	// Nothing was changed or removed while it was locked.
+	if err := a.UnlockCase(services.UnlockCaseRequest{CaseID: caseID}); err != nil {
+		t.Fatalf("unlock: %v", err)
+	}
+	if tasks, err := a.ListTasks(caseID); err != nil || len(tasks) != 1 || tasks[0].Title != "image the laptop" {
+		t.Errorf("tasks after the refused calls: %+v, err=%v", tasks, err)
+	}
+	if facts, err := a.GetCaseFacts(caseID); err != nil || len(facts) != 1 {
+		t.Errorf("facts after the refused calls: %d, err=%v", len(facts), err)
+	}
+	if entries, err := a.GetTimelineEntries(caseID); err != nil || len(entries) != 1 {
+		t.Errorf("timeline after the refused calls: %d, err=%v", len(entries), err)
+	}
+	// And the same calls work on an unlocked case.
+	if _, err := a.GetEvidence(ev.EvidenceItemID); err != nil {
+		t.Errorf("GetEvidence after unlock: %v", err)
+	}
+	if err := a.UpdateTaskStatus(task.TaskID, "complete"); err != nil {
+		t.Errorf("UpdateTaskStatus after unlock: %v", err)
+	}
+
+	// An ID that does not exist is "not found", not a way to probe.
+	if _, err := a.GetEvidence("no-such-item"); !errors.Is(err, models.ErrNotFound) {
+		t.Errorf("GetEvidence with an unknown ID: err = %v, want not found", err)
+	}
+}
+
+// Saving the Settings form must not undo a reminder setting saved a moment
+// earlier, and clearing the path of a missing database must send the app
+// back to first launch.
+func TestSaveConfigKeepsWhatItDoesNotOwn(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("redirects the config directory through XDG_CONFIG_HOME")
+	}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	a, _ := newTestApp(t)
+	a.cfg.DatabasePath = "/cases/dfnotes.db"
+
+	loaded := a.GetConfig() // what Settings holds from when it opened
+	if err := a.SaveDocReminderSettings(true, 45); err != nil {
+		t.Fatalf("save reminder settings: %v", err)
+	}
+	loaded.BackupDestPath = "/backups"
+	if err := a.SaveConfig(loaded); err != nil {
+		t.Fatalf("save config: %v", err)
+	}
+	if !a.cfg.DocReminderEnabled || a.cfg.DocReminderIntervalMinutes != 45 {
+		t.Errorf("reminder settings were reset: enabled=%v interval=%d", a.cfg.DocReminderEnabled, a.cfg.DocReminderIntervalMinutes)
+	}
+	if a.cfg.BackupDestPath != "/backups" {
+		t.Errorf("backup path not saved: %q", a.cfg.BackupDestPath)
+	}
+
+	a.dbMissing = true
+	cleared := a.GetConfig()
+	cleared.DatabasePath = ""
+	if err := a.SaveConfig(cleared); err != nil {
+		t.Fatalf("clear missing database path: %v", err)
+	}
+	if a.dbMissing {
+		t.Error("dbMissing still set after the path was cleared; the app would show the missing page again")
 	}
 }

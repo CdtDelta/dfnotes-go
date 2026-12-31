@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { HashRouter, Routes, Route } from 'react-router-dom';
 import { EventsOn } from '../wailsjs/runtime/runtime';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -21,13 +21,25 @@ function AppRouter() {
     const [showHelpDialog, setShowHelpDialog] = useState(false);
     const [settingsOpen, setSettingsOpen] = useState(false);
 
+    // Settings and the theme picker are only shown after login. A menu click
+    // before that is ignored; remembering it would open the window by itself
+    // right after login.
+    const authenticatedRef = useRef(false);
     useEffect(() => {
-        const cleanup = EventsOn('menu:settings', () => setSettingsOpen(true));
+        authenticatedRef.current = appState === 'authenticated';
+    }, [appState]);
+
+    useEffect(() => {
+        const cleanup = EventsOn('menu:settings', () => {
+            if (authenticatedRef.current) setSettingsOpen(true);
+        });
         return cleanup;
     }, []);
 
     useEffect(() => {
-        const cleanup = EventsOn('menu:theme', () => setShowThemePicker(true));
+        const cleanup = EventsOn('menu:theme', () => {
+            if (authenticatedRef.current) setShowThemePicker(true);
+        });
         return cleanup;
     }, []);
 

@@ -326,11 +326,17 @@ func (a *App) CommitNote(req services.CommitNoteRequest) (*services.NoteBlockRes
 
 // ListNotes returns all note blocks for a case, decrypted and verified.
 func (a *App) ListNotes(caseID string) ([]services.NoteBlockResponse, error) {
+	if err := a.requireCaseUnlocked(caseID); err != nil {
+		return nil, err
+	}
 	return a.noteService.ListNotes(a.ctx, caseID)
 }
 
 // ListEvidenceNotes returns all note blocks for a specific evidence item, decrypted and verified.
 func (a *App) ListEvidenceNotes(caseID, evidenceItemID string) ([]services.NoteBlockResponse, error) {
+	if err := a.requireCaseUnlocked(caseID); err != nil {
+		return nil, err
+	}
 	return a.noteService.ListEvidenceNotes(a.ctx, caseID, evidenceItemID)
 }
 
@@ -440,28 +446,43 @@ func (a *App) ListEvidence(caseID string) ([]services.EvidenceResponse, error) {
 
 // GetEvidence returns a single evidence item by ID.
 func (a *App) GetEvidence(evidenceItemID string) (*services.EvidenceResponse, error) {
+	if err := a.requireRecordUnlocked(database.RecordEvidenceItem, evidenceItemID); err != nil {
+		return nil, err
+	}
 	return a.evidenceService.GetEvidence(a.ctx, evidenceItemID)
 }
 
 // UpdateEvidenceStatus updates the status of an evidence item.
 func (a *App) UpdateEvidenceStatus(req services.UpdateEvidenceStatusRequest) (*services.EvidenceResponse, error) {
+	if err := a.requireRecordUnlocked(database.RecordEvidenceItem, req.EvidenceItemID); err != nil {
+		return nil, err
+	}
 	return busy2(a.evidenceService.UpdateEvidenceStatus(a.ctx, req))
 }
 
 // AddCustodyEntry adds a custody chain entry to an evidence item.
 func (a *App) AddCustodyEntry(req services.AddCustodyEntryRequest) (*services.EvidenceResponse, error) {
+	if err := a.requireRecordUnlocked(database.RecordEvidenceItem, req.EvidenceItemID); err != nil {
+		return nil, err
+	}
 	return busy2(a.evidenceService.AddCustodyEntry(a.ctx, req))
 }
 
 // UpdateEvidenceCurrentLocation updates the current location of an evidence item and
 // writes a custody log entry describing the change.
 func (a *App) UpdateEvidenceCurrentLocation(itemID string, oldLocation string, newLocation string) error {
+	if err := a.requireRecordUnlocked(database.RecordEvidenceItem, itemID); err != nil {
+		return err
+	}
 	return busy1(a.evidenceService.UpdateCurrentLocation(a.ctx, itemID, oldLocation, newLocation))
 }
 
 // UpdateEvidenceArchiveLocation updates the archive location of an evidence item.
 // No custody log entry is written; archive location is a disposition record, not a movement event.
 func (a *App) UpdateEvidenceArchiveLocation(itemID string, newLocation string) error {
+	if err := a.requireRecordUnlocked(database.RecordEvidenceItem, itemID); err != nil {
+		return err
+	}
 	return busy1(a.evidenceService.UpdateArchiveLocation(a.ctx, itemID, newLocation))
 }
 
@@ -482,31 +503,49 @@ func (a *App) DeleteTag(tagID string) error {
 
 // TagBlock attaches a tag to a note block.
 func (a *App) TagBlock(req services.TagBlockRequest) error {
+	if err := a.requireRecordUnlocked(database.RecordNoteBlock, req.BlockID); err != nil {
+		return err
+	}
 	return a.tagService.TagBlock(a.ctx, req)
 }
 
 // UntagBlock detaches a tag from a note block.
 func (a *App) UntagBlock(req services.TagBlockRequest) error {
+	if err := a.requireRecordUnlocked(database.RecordNoteBlock, req.BlockID); err != nil {
+		return err
+	}
 	return a.tagService.UntagBlock(a.ctx, req)
 }
 
 // TagEvidence attaches a tag to an evidence item.
 func (a *App) TagEvidence(req services.TagEvidenceRequest) error {
+	if err := a.requireRecordUnlocked(database.RecordEvidenceItem, req.EvidenceItemID); err != nil {
+		return err
+	}
 	return a.tagService.TagEvidence(a.ctx, req)
 }
 
 // UntagEvidence detaches a tag from an evidence item.
 func (a *App) UntagEvidence(req services.TagEvidenceRequest) error {
+	if err := a.requireRecordUnlocked(database.RecordEvidenceItem, req.EvidenceItemID); err != nil {
+		return err
+	}
 	return a.tagService.UntagEvidence(a.ctx, req)
 }
 
 // SaveAttachment saves an encrypted attachment.
 func (a *App) SaveAttachment(req services.SaveAttachmentRequest) (*services.AttachmentResponse, error) {
+	if err := a.requireCaseUnlocked(req.CaseID); err != nil {
+		return nil, err
+	}
 	return a.noteService.SaveAttachment(a.ctx, req)
 }
 
 // GetAttachment retrieves and decrypts an attachment.
 func (a *App) GetAttachment(caseID, attachmentID string) (*services.AttachmentResponse, error) {
+	if err := a.requireCaseUnlocked(caseID); err != nil {
+		return nil, err
+	}
 	return a.noteService.GetAttachment(a.ctx, caseID, attachmentID)
 }
 
@@ -521,17 +560,26 @@ func (a *App) GetCaseIndicators(caseID string, includeFalsePositives bool) ([]io
 
 // GetBlockIndicators returns every IOC occurrence in a committed block.
 func (a *App) GetBlockIndicators(blockID string) ([]ioc.BlockIOC, error) {
+	if err := a.requireRecordUnlocked(database.RecordNoteBlock, blockID); err != nil {
+		return nil, err
+	}
 	return a.iocService.GetBlockIndicators(a.ctx, blockID)
 }
 
 // UpdateIndicatorStatus sets an indicator to detected, confirmed or false_positive.
 func (a *App) UpdateIndicatorStatus(indicatorID, status string) error {
+	if err := a.requireRecordUnlocked(database.RecordIndicator, indicatorID); err != nil {
+		return err
+	}
 	return busy1(a.iocService.UpdateIndicatorStatus(a.ctx, indicatorID, status))
 }
 
 // UpdateIndicatorType changes an indicator's type. A collision with an existing
 // indicator is reported first and merged only when confirmMerge is true.
 func (a *App) UpdateIndicatorType(indicatorID, iocType string, confirmMerge bool) (ioc.TypeChangeResult, error) {
+	if err := a.requireRecordUnlocked(database.RecordIndicator, indicatorID); err != nil {
+		return ioc.TypeChangeResult{}, err
+	}
 	return busy2(a.iocService.UpdateIndicatorType(a.ctx, indicatorID, iocType, confirmMerge))
 }
 
@@ -540,22 +588,41 @@ func (a *App) MarkManualIOC(caseID, blockID, iocType, value string) (ioc.UpsertR
 	if err := a.requireCaseUnlocked(caseID); err != nil {
 		return ioc.UpsertResult{}, err
 	}
+	if err := a.requireRecordUnlocked(database.RecordNoteBlock, blockID); err != nil {
+		return ioc.UpsertResult{}, err
+	}
 	return busy2(a.iocService.MarkManualIOC(a.ctx, caseID, blockID, iocType, value))
 }
 
 // PromoteIndicatorToFact creates a case fact from an indicator and marks it promoted.
 func (a *App) PromoteIndicatorToFact(indicatorID string, req models.CreateCaseFactRequest) (models.CaseFact, error) {
+	if err := a.requireRecordUnlocked(database.RecordIndicator, indicatorID); err != nil {
+		return models.CaseFact{}, err
+	}
+	// The request names a case too. It must be unlocked as well, so a fact
+	// cannot be written into a locked case from an indicator in another one.
+	if req.CaseID != "" {
+		if err := a.requireCaseUnlocked(req.CaseID); err != nil {
+			return models.CaseFact{}, err
+		}
+	}
 	return busy2(a.iocService.PromoteIndicator(a.ctx, indicatorID, req))
 }
 
 // RestorePromotedIndicator deletes the indicator's linked case facts and returns
 // it to detected. Returns the deleted fact ids.
 func (a *App) RestorePromotedIndicator(indicatorID string) ([]string, error) {
+	if err := a.requireRecordUnlocked(database.RecordIndicator, indicatorID); err != nil {
+		return nil, err
+	}
 	return busy2(a.iocService.RestoreIndicator(a.ctx, indicatorID))
 }
 
 // GetIndicatorLinkedFacts returns the case facts that reference an indicator.
 func (a *App) GetIndicatorLinkedFacts(indicatorID string) ([]models.CaseFact, error) {
+	if err := a.requireRecordUnlocked(database.RecordIndicator, indicatorID); err != nil {
+		return nil, err
+	}
 	return a.iocService.GetLinkedFacts(a.ctx, indicatorID)
 }
 
@@ -579,11 +646,17 @@ func (a *App) GetCaseFacts(caseID string) ([]models.CaseFact, error) {
 
 // UpdateCaseFact updates a case fact's fields (type, label, value, notes, evidence item, source block).
 func (a *App) UpdateCaseFact(factID string, req models.UpdateCaseFactRequest) (models.CaseFact, error) {
+	if err := a.requireRecordUnlocked(database.RecordCaseFact, factID); err != nil {
+		return models.CaseFact{}, err
+	}
 	return busy2(a.caseFactService.UpdateFact(a.ctx, factID, req))
 }
 
 // DeleteCaseFact permanently removes a case fact.
 func (a *App) DeleteCaseFact(factID string) error {
+	if err := a.requireRecordUnlocked(database.RecordCaseFact, factID); err != nil {
+		return err
+	}
 	return busy1(a.caseFactService.DeleteFact(a.ctx, factID))
 }
 
@@ -618,12 +691,18 @@ func (a *App) CreateTimelineEntry(req models.CreateTimelineEntryRequest) (*model
 
 // UpdateTimelineEntry updates timestamp, timezone, description, and notes on an existing entry.
 func (a *App) UpdateTimelineEntry(req models.UpdateTimelineEntryRequest) (*models.TimelineEntry, error) {
+	if err := a.requireRecordUnlocked(database.RecordTimelineEntry, req.EntryID); err != nil {
+		return nil, err
+	}
 	return busy2(a.timelineService.UpdateTimelineEntry(a.ctx, req))
 }
 
 // DeleteTimelineEntry hard-deletes a timeline entry. Timeline entries are analyst
 // working notes and are not part of the hash chain.
 func (a *App) DeleteTimelineEntry(entryID string) error {
+	if err := a.requireRecordUnlocked(database.RecordTimelineEntry, entryID); err != nil {
+		return err
+	}
 	return busy1(a.timelineService.DeleteTimelineEntry(a.ctx, entryID))
 }
 
@@ -827,13 +906,26 @@ func (a *App) SaveConfig(cfg config.Config) error {
 		return err
 	}
 	log.Printf("Config saved: backup_dest_path=%q", cfg.BackupDestPath)
-	// Preserve scheduler-owned fields; the frontend form does not manage them.
+	// Preserve the fields this form does not own. The frontend sends back the
+	// config it loaded when Settings opened, so anything saved since through
+	// another binding would otherwise be put back to its old value: the
+	// scheduler's backup status, and the documentation reminder settings,
+	// which are saved by SaveDocReminderSettings.
 	cfg.LastBackupAt = a.cfg.LastBackupAt
 	cfg.LastBackupStatus = a.cfg.LastBackupStatus
+	cfg.DocReminderEnabled = a.cfg.DocReminderEnabled
+	cfg.DocReminderIntervalMinutes = a.cfg.DocReminderIntervalMinutes
 	if err := config.Save(&cfg); err != nil {
 		return err
 	}
 	*a.cfg = cfg
+	if cfg.DatabasePath == "" {
+		// The path of a missing database was cleared (checkConfigChange
+		// allows nothing else to empty it). The app is back at first launch,
+		// so CheckFirstLaunch must offer the setup wizard, not report the
+		// file missing again.
+		a.dbMissing = false
+	}
 	return nil
 }
 
@@ -844,8 +936,8 @@ func (a *App) SaveConfig(cfg config.Config) error {
 // clearing it when the configured file is missing, which sends the app back
 // to the setup wizard.
 //
-// Before login, with a database open, only the theme may change (the theme
-// picker works on the login screen). Everything else waits for a login.
+// Before login, with a database that has an identity, only the theme may
+// change. Everything else waits for a login.
 func (a *App) checkConfigChange(cfg config.Config) error {
 	if cfg.DatabasePath != a.cfg.DatabasePath {
 		if !(cfg.DatabasePath == "" && a.dbMissing) {
@@ -858,9 +950,11 @@ func (a *App) checkConfigChange(cfg config.Config) error {
 	themeOnly := *a.cfg
 	themeOnly.Theme = cfg.Theme
 	themeOnly.DatabasePath = cfg.DatabasePath
-	// Scheduler-owned fields are overwritten by SaveConfig anyway.
+	// These are overwritten by SaveConfig anyway.
 	cfg.LastBackupAt = a.cfg.LastBackupAt
 	cfg.LastBackupStatus = a.cfg.LastBackupStatus
+	cfg.DocReminderEnabled = a.cfg.DocReminderEnabled
+	cfg.DocReminderIntervalMinutes = a.cfg.DocReminderIntervalMinutes
 	// Compared as JSON, the form both travel in, so an empty list and a
 	// missing one do not count as a difference.
 	want, err := json.Marshal(themeOnly)
@@ -1048,31 +1142,55 @@ func (a *App) ListTasks(caseID string) ([]models.Task, error) {
 
 // UpdateTaskStatus changes the status of a task and manages completed_at accordingly.
 func (a *App) UpdateTaskStatus(taskID string, status string) error {
+	if err := a.requireRecordUnlocked(database.RecordTask, taskID); err != nil {
+		return err
+	}
 	return busy1(a.taskService.UpdateTaskStatus(a.ctx, taskID, status))
 }
 
 // UpdateTask updates the title, description, and evidence item assignment of a task.
 func (a *App) UpdateTask(taskID string, title string, description string, evidenceItemID *string) error {
+	if err := a.requireRecordUnlocked(database.RecordTask, taskID); err != nil {
+		return err
+	}
 	return busy1(a.taskService.UpdateTask(a.ctx, taskID, title, description, evidenceItemID))
 }
 
 // DeleteTask permanently removes a task and its note links.
 func (a *App) DeleteTask(taskID string) error {
+	if err := a.requireRecordUnlocked(database.RecordTask, taskID); err != nil {
+		return err
+	}
 	return busy1(a.taskService.DeleteTask(a.ctx, taskID))
 }
 
 // LinkNoteToTask creates a link between a task and a committed note block.
 func (a *App) LinkNoteToTask(taskID string, blockID string) error {
+	if err := a.requireRecordUnlocked(database.RecordTask, taskID); err != nil {
+		return err
+	}
+	if err := a.requireRecordUnlocked(database.RecordNoteBlock, blockID); err != nil {
+		return err
+	}
 	return busy1(a.taskService.LinkNoteToTask(a.ctx, taskID, blockID))
 }
 
 // UnlinkNoteFromTask removes a link between a task and a note block.
 func (a *App) UnlinkNoteFromTask(taskID string, blockID string) error {
+	if err := a.requireRecordUnlocked(database.RecordTask, taskID); err != nil {
+		return err
+	}
+	if err := a.requireRecordUnlocked(database.RecordNoteBlock, blockID); err != nil {
+		return err
+	}
 	return busy1(a.taskService.UnlinkNoteFromTask(a.ctx, taskID, blockID))
 }
 
 // GetLinkedTasks returns all tasks linked to a given note block.
 func (a *App) GetLinkedTasks(blockID string) ([]models.Task, error) {
+	if err := a.requireRecordUnlocked(database.RecordNoteBlock, blockID); err != nil {
+		return nil, err
+	}
 	return a.taskService.GetLinkedTasks(a.ctx, blockID)
 }
 
@@ -1120,6 +1238,9 @@ func (a *App) ApplyTemplate(caseID string, templateName string, evidenceItemID *
 // encrypts it, and saves it as an attachment. Returns the attachment response.
 // Returns nil (no error) if the user cancels the dialog.
 func (a *App) AttachImage(caseID string) (*services.AttachmentResponse, error) {
+	if err := a.requireCaseUnlocked(caseID); err != nil {
+		return nil, err
+	}
 	release := a.holdDatabaseForDialog()
 	selectedFile, err := wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
 		Title: "Select Image",
@@ -1216,6 +1337,24 @@ func (a *App) identityExists() bool {
 // timeline, tasks, facts or indicators.
 func (a *App) requireCaseUnlocked(caseID string) error {
 	if err := a.requireLogin(); err != nil {
+		return err
+	}
+	if !a.noteService.IsCaseUnlocked(caseID) {
+		return errCaseLocked
+	}
+	return nil
+}
+
+// requireRecordUnlocked is the same gate for a binding that is given a
+// record's own ID instead of a case ID: it looks up the record's case and
+// requires that case to be unlocked. A record that does not exist is reported
+// as not found, the same answer the service would give.
+func (a *App) requireRecordUnlocked(kind database.RecordKind, id string) error {
+	if err := a.requireLogin(); err != nil {
+		return err
+	}
+	caseID, err := a.db.CaseIDOf(a.ctx, kind, id)
+	if err != nil {
 		return err
 	}
 	if !a.noteService.IsCaseUnlocked(caseID) {
