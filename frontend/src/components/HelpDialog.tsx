@@ -851,9 +851,11 @@ const helpSections: HelpSection[] = [
                 <h3>Lock</h3>
                 <p>
                     Locking the app protects an unattended screen. It wipes the keys the app holds, and the
-                    app then refuses work until you log in. It cannot promise that no trace of a key or of
-                    displayed text remains in the computer's memory until the app is quit, and it is not a
-                    defense against someone who can read the app's memory.
+                    app then refuses work until you log in. It does not clear the computer's memory: note
+                    text that was on screen or typed, and passwords you typed, can remain in the app's memory
+                    until the app is quit, and anything the operating system wrote to a swap or hibernation
+                    file is outside the app's reach. Lock is not a defense against someone who can read the
+                    app's memory; quit the app for that, and use an encrypted disk.
                 </p>
                 <h3>Drafts</h3>
                 <p>

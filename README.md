@@ -194,7 +194,7 @@ A backup is a copy of the database, so the same split applies to it. Anyone who 
 
 **Two-factor** protects logging in through the app. It does not add protection to a copied database file: the note encryption depends on your password alone. Recovery codes let you log in without your authenticator; store them as carefully as the password.
 
-**Lock** protects an unattended screen. It wipes the keys the app holds and the backend then refuses work until you log in. It cannot promise that no trace of a key or of displayed text remains in the computer's memory until the app is quit, and it is not a defense against someone who can read the app's memory.
+**Lock** protects an unattended screen. It wipes the keys the app holds and the backend then refuses work until you log in. It does not clear the computer's memory: note text that was on screen or typed, and passwords you typed, can remain in the app's memory until the app is quit, and anything the operating system wrote to a swap or hibernation file is outside the app's reach. Lock is not a defense against someone who can read the app's memory; quit the app for that, and use an encrypted disk.
 
 **Drafts** are stored encrypted, and a replaced or deleted draft is overwritten in the database file. Earlier versions of a draft can still remain, encrypted, in disk space the filesystem has freed.
 
