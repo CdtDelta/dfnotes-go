@@ -1,9 +1,7 @@
 package backup
 
 import (
-	"crypto/sha256"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -11,18 +9,24 @@ import (
 	"time"
 )
 
-// PerformBackup copies the database file at dbPath into destDir.
-// The backup file is named dfnotes-go_backup_<ISO8601UTC>.db.
-// An atomic write is used: data is written to a temp file, verified, then renamed.
-// Returns the path of the created backup file.
-func PerformBackup(dbPath string, destDir string) (string, error) {
-	if _, err := os.Stat(dbPath); err != nil {
-		if os.IsNotExist(err) {
-			return "", fmt.Errorf("source database not found: %s", dbPath)
-		}
-		return "", fmt.Errorf("stat source database: %w", err)
-	}
+// SnapshotFunc writes a complete, consistent copy of the open database to
+// dest and checks it. dest does not exist when it is called. The app passes
+// database.DB.SnapshotTo.
+type SnapshotFunc func(dest string) error
 
+// PerformBackup writes a snapshot of the open database into destDir.
+// The backup file is named dfnotes-go_backup_<ISO8601UTC>.db.
+//
+// The database is never copied as a file here. It is open in WAL mode while
+// the app runs, so the main file alone can be missing every commit since the
+// last checkpoint; the snapshot goes through SQLite instead and includes them.
+// The snapshot is written to a temp name and renamed once it has passed its
+// integrity check, so a file with the backup name is always a complete backup.
+// Returns the path of the created backup file.
+func PerformBackup(snapshot SnapshotFunc, destDir string) (string, error) {
+	if snapshot == nil {
+		return "", fmt.Errorf("no database is open")
+	}
 	if _, err := os.Stat(destDir); err != nil {
 		if os.IsNotExist(err) {
 			return "", fmt.Errorf("backup destination directory does not exist: %s", destDir)
@@ -35,25 +39,14 @@ func PerformBackup(dbPath string, destDir string) (string, error) {
 	destPath := filepath.Join(destDir, filename)
 	tmp := destPath + ".tmp"
 
-	srcHash, err := sha256File(dbPath)
-	if err != nil {
-		return "", fmt.Errorf("hash source: %w", err)
+	// A leftover from an interrupted run would make the snapshot fail.
+	if err := os.Remove(tmp); err != nil && !os.IsNotExist(err) {
+		return "", fmt.Errorf("remove stale temp file: %w", err)
 	}
 
-	if err := copyFile(dbPath, tmp); err != nil {
+	if err := snapshot(tmp); err != nil {
 		os.Remove(tmp)
-		return "", fmt.Errorf("copy database: %w", err)
-	}
-
-	dstHash, err := sha256File(tmp)
-	if err != nil {
-		os.Remove(tmp)
-		return "", fmt.Errorf("hash destination: %w", err)
-	}
-
-	if srcHash != dstHash {
-		os.Remove(tmp)
-		return "", fmt.Errorf("backup integrity check failed: SHA-256 mismatch")
+		return "", fmt.Errorf("snapshot database: %w", err)
 	}
 
 	if err := os.Rename(tmp, destPath); err != nil {
@@ -92,37 +85,4 @@ func PruneBackups(destDir string, keepCount int) error {
 		}
 	}
 	return nil
-}
-
-func copyFile(src, dst string) error {
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
-	if err != nil {
-		return err
-	}
-	defer out.Close()
-
-	if _, err := io.Copy(out, in); err != nil {
-		return err
-	}
-	return out.Sync()
-}
-
-func sha256File(path string) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("%x", h.Sum(nil)), nil
 }

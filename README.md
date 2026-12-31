@@ -1,6 +1,6 @@
 # dfnotes-go
 
-**Version 0.14.1**
+**Version 0.14.2**
 
 A cross-platform desktop application for recording and managing case notes during digital forensic investigations. Built with Go (Wails v2) and React, dfnotes-go provides a structured, tamper-evident note-taking system with a verifiable chain of custody for all entries.
 
@@ -123,7 +123,7 @@ Beyond integrity, it handles the practical side of forensic case work:
 - Applied immediately, persisted across restarts
 
 ### Backup
-- Automated encrypted backups: raw copy of the SQLite database (content is already AES-256-GCM encrypted at the application layer)
+- Automated encrypted backups: a complete snapshot of the SQLite database, taken through SQLite while the app is running and integrity-checked before it is kept (content is already AES-256-GCM encrypted at the application layer)
 - Configurable destination, interval (default 6 hours), and retention count
 - Backup filenames include ISO 8601 UTC timestamps: `dfnotes-go_backup_YYYYMMDDTHHMMSSZ.db`
 - Persistent failure notification banner with snooze and dismiss options
@@ -137,15 +137,18 @@ Beyond integrity, it handles the practical side of forensic case work:
 - Archive contents:
   - `README.txt` -- description and verification instructions
   - `case_metadata.json` -- case metadata in plaintext
-  - `[CASENUMBER].db` -- the encrypted SQLite database
   - `master_notes/` -- one markdown file per committed block with hash/signature header
   - `evidence/[ITEM]/` -- metadata.json (includes current_location and archive_location) and block markdown files per evidence item
   - `ioc_summary.json` -- case-wide indicators with nested occurrences, chain sequence numbers and evidence item numbers (format_version 2)
   - `case_facts.json` -- all case facts with type, description, value, and source references (format_version 2; `source_ioc_id` refers to an indicator)
   - `timeline.json` -- all timeline entries (timestamps in UTC; `timestamp_as_entered` holds the original when entered with a UTC offset)
   - `tasks.json` -- all tasks with status, evidence item, and linked block references
+  - `attachments/` -- the images the notes reference, one file per attachment named by its id, plus `index.json` (original file name, type, size, SHA-256, and the blocks that reference each image). Note files are not rewritten: a note's `attachment:<id>` reference matches the file named `<id>`
+  - `audit_log.json` -- the case's audit log entries, oldest first (not signed)
   - `chain_verification.json` -- full hash chain with per-block verification results (content hash, previous-block hash, commit timestamp, block id, base64 signature, verdict, and detail) and top-level `chain_intact` flag; contains all fields needed for independent re-verification
 - JSON files carry a per-file `format_version`; a file without one is version 1
+- The database is not part of the archive. It holds every case in the installation, so the archive carries this case's records as plain files instead. To reopen a case in dfnotes-go, use the original database or a backup
+- The archive password is passed to 7z on standard input on Linux and macOS, not on the command line
 - Once extracted, archive contents are not encrypted -- handle according to your organization's data handling policy
 - Export logged in the audit trail
 
@@ -250,6 +253,20 @@ build/bin/dfnotes-go
 ---
 
 ## Changelog
+
+### v0.14.2 (2026-12-31)
+
+**Backup and Export Fixes**
+- Backups now contain everything saved up to the moment they run. Previously a backup copied the database file while the app had it open, which could leave out recently saved work. Backups made by earlier versions while the app was running may be missing the most recent notes from that session; make a new backup after upgrading
+- A backup is checked with SQLite's integrity check before it is kept
+- Case export no longer includes the database file. The database holds every case in the installation, so an archive of one case carried the others with it. Archives made by earlier versions contain the full database and should be handled accordingly
+- Case export now includes the images referenced by notes (`attachments/`) and the case's audit log (`audit_log.json`)
+- The archive password is no longer passed to 7z on the command line on Linux and macOS, where other local users could read it while the export ran
+- Exporting over an existing archive now replaces it. Previously 7z added the new files to the old archive
+- 7z and PDF exports are recorded in the audit log
+- A case number containing a slash no longer breaks the suggested export file name
+- Decrypted files left in the system temp folder by an interrupted export are removed at the next start
+- The signed payload, hashes, chain verification and database layout are unchanged; no migration
 
 ### v0.14.1 (2026-12-31)
 

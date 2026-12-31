@@ -17,7 +17,7 @@ type Status struct {
 type Scheduler struct {
 	mu        sync.Mutex
 	cfg       *config.Config
-	dbPath    string
+	snapshot  SnapshotFunc
 	onFailure func(err error)
 	ticker    *time.Ticker
 	stop      chan struct{}
@@ -27,10 +27,12 @@ type Scheduler struct {
 	running   bool
 }
 
-func NewScheduler(cfg *config.Config, dbPath string, onFailure func(err error)) *Scheduler {
+// NewScheduler takes the snapshot function rather than a database path so a
+// backup always goes through the open database, never around it.
+func NewScheduler(cfg *config.Config, snapshot SnapshotFunc, onFailure func(err error)) *Scheduler {
 	return &Scheduler{
 		cfg:       cfg,
-		dbPath:    dbPath,
+		snapshot:  snapshot,
 		onFailure: onFailure,
 		stop:      make(chan struct{}),
 	}
@@ -60,13 +62,13 @@ func (s *Scheduler) Stop() {
 func (s *Scheduler) RunNow() error {
 	s.mu.Lock()
 	cfg := s.cfg
-	dbPath := s.dbPath
+	snapshot := s.snapshot
 	s.mu.Unlock()
 
 	if cfg.BackupDestPath == "" {
 		return fmt.Errorf("no backup destination configured")
 	}
-	_, err := PerformBackup(dbPath, cfg.BackupDestPath)
+	_, err := PerformBackup(snapshot, cfg.BackupDestPath)
 
 	now := time.Now().UTC().Format(time.RFC3339)
 	cfg.LastBackupAt = now
