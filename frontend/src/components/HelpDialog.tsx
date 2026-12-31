@@ -134,6 +134,8 @@ const helpSections: HelpSection[] = [
                         export prints links the same way. Evidence links such as <code>[[E001]]</code> are
                         the only links you can click.</li>
                     <li>Only attached images display. Images referenced by a web address do not load.</li>
+                    <li>The app window does not accept drag and drop. Selected text cannot be dragged to a
+                        new place in the editor; use cut and paste to move it.</li>
                 </ul>
                 <h3>Commit Workflow</h3>
                 <p>

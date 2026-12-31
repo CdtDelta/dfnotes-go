@@ -77,6 +77,33 @@ var nonTLDExtensions = map[string]struct{}{
 	"jpg": {}, "png": {}, "gif": {},
 }
 
+// trimURL drops characters at the end of a URL match that belong to the text
+// around the URL and not to the URL: sentence punctuation, Markdown emphasis
+// marks, and a closing bracket with no opening partner inside the match (the
+// ")" of a Markdown link, or of a URL written in parentheses). A URL with
+// balanced brackets, such as a wiki path ending in "_(disambiguation)", is
+// kept whole. The rule follows the GFM autolink "extended autolink path
+// validation". A URL that really ends in one of these characters can still
+// be recorded exactly with a manual mark.
+func trimURL(u string) string {
+	const closers = ")]}"
+	const openers = "([{"
+	for len(u) > 0 {
+		last := u[len(u)-1]
+		if strings.IndexByte(".,;:!?*_~", last) >= 0 {
+			u = u[:len(u)-1]
+			continue
+		}
+		if k := strings.IndexByte(closers, last); k >= 0 &&
+			strings.Count(u, closers[k:k+1]) > strings.Count(u, openers[k:k+1]) {
+			u = u[:len(u)-1]
+			continue
+		}
+		break
+	}
+	return u
+}
+
 // DetectIOCs scans plaintext content and returns deduplicated IOC matches.
 // Order of evaluation determines which type wins when a value could fit
 // multiple patterns (e.g. a URL is matched as URL, not also as domain).
@@ -106,6 +133,7 @@ func DetectIOCs(content string) []IOCMatch {
 	urlMatches := reURL.FindAllString(content, -1)
 	urlSet := make(map[string]struct{}, len(urlMatches))
 	for _, m := range urlMatches {
+		m = trimURL(m)
 		add(IOCTypeURL, m)
 		urlSet[m] = struct{}{}
 	}

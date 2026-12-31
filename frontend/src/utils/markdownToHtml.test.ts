@@ -64,7 +64,7 @@ describe('evidence links in a committed note', () => {
         expect(el.querySelector('[data-evidence-id]')).toBeNull();
         const flag = el.querySelector('[data-evidence-ambiguous]')!;
         expect(flag.textContent).toBe('[[Laptop]]');
-        expect(flag.getAttribute('title')).toContain('E002, E001');
+        expect(flag.getAttribute('title')).toContain('(E001, E002)');
     });
 
     it('shows the text as typed inside code', () => {
