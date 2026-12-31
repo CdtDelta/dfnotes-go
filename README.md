@@ -1,6 +1,6 @@
 # dfnotes-go
 
-**Version 0.14.0**
+**Version 0.14.1**
 
 A cross-platform desktop application for recording and managing case notes during digital forensic investigations. Built with Go (Wails v2) and React, dfnotes-go provides a structured, tamper-evident note-taking system with a verifiable chain of custody for all entries.
 
@@ -37,11 +37,11 @@ Beyond integrity, it handles the practical side of forensic case work:
 - Multiple cases per installation, each independently encrypted
 
 ### Note Taking
-- Markdown editor with live preview
+- Markdown editor with live preview; formatted text and tables pasted from a browser or document convert to Markdown
 - Notes render as Markdown only: HTML tags display as literal text, links are not clickable (evidence links excepted), and only attached images display. A single line break joins lines; use a blank line or a bulleted list to keep them separate
 - Block commit workflow: write, preview, commit -- committed blocks are read-only and tamper-evident
 - Amendment workflow: original block stays intact, amendment references the original with a required reason
-- Global hash chain per case: every committed block chains to the previous one regardless of which tab it came from
+- Global hash chain per case: every committed block chains to the last saved block, regardless of which tab it came from or what the system clock says
 
 ### Evidence Management
 - Evidence item registration with type, acquisition hash, status
@@ -234,6 +234,7 @@ build/bin/dfnotes-go
 
 ## Known Limitations
 
+- **False chain breaks from v0.14.0 and earlier:** if two notes were committed within the same second, or the system clock moved back between notes, those versions could link a note to the wrong previous note. An unaltered case then shows CHAIN BREAK. The link is part of the signed data, so v0.14.1 prevents new cases of this but does not change existing ones. See [VERIFICATION.md](VERIFICATION.md) for how to examine one.
 - **Image clipboard paste** does not work on Linux due to WebKit2GTK Bug 218519. Use the "Attach Image" button in the editor toolbar to attach images via the native file dialog.
 - **IOC detection in code spans:** IOC patterns match content inside inline code spans (backtick-wrapped text). A hash or CVE inside a code span will be detected and highlighted.
 - **Unix file paths** are detected by the backend and appear in the IOC Summary tab but are not highlighted in the committed block view (too many false positives in rendered markdown).
@@ -249,6 +250,16 @@ build/bin/dfnotes-go
 ---
 
 ## Changelog
+
+### v0.14.1 (2026-12-31)
+
+**Chain Link Fix and Interface Fixes**
+- Fixes false chain breaks: a new note now links to the last saved note in the case. Previously it linked to the note with the latest commit time, so two notes in the same second, or a system clock that moved back, could make an unaltered case report CHAIN BREAK
+- Notes already saved with a wrong link still show CHAIN BREAK, because the link is part of the signed data. VERIFICATION.md explains how to examine one
+- The signed payload, commit timestamp format, hashes, exports and database layout are unchanged; no migration
+- Pressing Enter while the "Create this case without a case password?" dialog is open now goes back, as intended. Previously it created the case, with its password
+- Tables pasted from a web page or spreadsheet now convert to Markdown tables instead of one value per line
+- Note cards show their background and border again (missing since v0.13.7)
 
 ### v0.14.0 (2026-10-31)
 

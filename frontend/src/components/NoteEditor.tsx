@@ -14,6 +14,30 @@ interface NoteEditorProps {
 
 const turndown = new TurndownService({ headingStyle: 'atx', codeBlockStyle: 'fenced' });
 
+// Turndown has no table support of its own and would flatten a pasted table
+// into one value per line. The first row becomes the header, which markdown
+// tables require.
+turndown.addRule('tableCell', {
+    filter: ['th', 'td'],
+    replacement: (content: string) => ` ${content.trim().replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|')} |`,
+});
+turndown.addRule('tableRow', {
+    filter: 'tr',
+    replacement: (content: string, node: Node) => {
+        const row = node as HTMLTableRowElement;
+        const isFirst = row.closest('table')?.querySelector('tr') === row;
+        return `\n|${content}${isFirst ? `\n|${' --- |'.repeat(row.cells.length)}` : ''}`;
+    },
+});
+turndown.addRule('tableSection', {
+    filter: ['thead', 'tbody', 'tfoot'],
+    replacement: (content: string) => content,
+});
+turndown.addRule('table', {
+    filter: 'table',
+    replacement: (content: string) => `\n\n${content.trim()}\n\n`,
+});
+
 interface AutocompleteItem {
     label: string;
     insert: string;

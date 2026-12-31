@@ -137,10 +137,14 @@ func (r *NoteBlockRepo) ListByEvidence(ctx context.Context, evidenceItemID strin
 	return blocks, nil
 }
 
+// GetLastBlock returns the case's most recently saved block, the one a new
+// block links to. It must use the same order as ListByCaseChainOrder, because
+// commit times are whole seconds and follow the system clock: two blocks can
+// share a second, and a corrected clock can give a later block an earlier time.
 func (r *NoteBlockRepo) GetLastBlock(ctx context.Context, caseID string) (*models.NoteBlock, error) {
 	row := r.db.QueryRowContext(ctx,
 		`SELECT block_id, case_id, evidence_item_id, amends_block_id, content_hash, prev_hash, signature, encrypted_body, author_id, created_at
-		 FROM note_blocks WHERE case_id = ? ORDER BY created_at DESC LIMIT 1`, caseID)
+		 FROM note_blocks WHERE case_id = ? ORDER BY rowid DESC LIMIT 1`, caseID)
 
 	block, err := r.scanBlock(row)
 	if err != nil {

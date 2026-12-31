@@ -733,7 +733,10 @@ const helpSections: HelpSection[] = [
                     <li>
                         <strong>CHAIN BREAK</strong> -- the block's own checks passed but its link to the
                         preceding block is broken. This typically follows a TAMPERED block: the next block
-                        was committed pointing at the original hash, which no longer matches.
+                        was committed pointing at the original hash, which no longer matches. In v0.14.0 and
+                        earlier, two notes committed in the same second, or a system clock that moved back,
+                        could also cause a break in an unaltered case. Those breaks are permanent;
+                        VERIFICATION.md explains how to examine one.
                     </li>
                 </ul>
                 <h3>Export and Independent Verification</h3>
@@ -861,7 +864,8 @@ const helpSections: HelpSection[] = [
                 <h3>Paste Handling</h3>
                 <p>
                     Pasting formatted text (from a browser or document) converts it to Markdown
-                    automatically. Plain text pastes as-is without conversion.
+                    automatically. Tables from a web page or spreadsheet become Markdown tables, with the
+                    first row as the header. Plain text pastes as-is without conversion.
                 </p>
                 <h3>Images</h3>
                 <p>
@@ -885,7 +889,8 @@ const helpSections: HelpSection[] = [
                 <p>
                     The hash chain is global per case. A block committed on the E001 tab chains to
                     the last block committed anywhere in the case, regardless of which tab or evidence
-                    item it was on. The chain is linear across all notes.
+                    item it was on. The chain is linear across all notes. It follows the order in which notes
+                    were saved, so a change to the system clock does not affect it.
                 </p>
                 <h3>Classification Levels</h3>
                 <p>

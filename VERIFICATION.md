@@ -21,7 +21,8 @@ This is stored unencrypted. It is the fingerprint of the block's content.
 
 **Previous-block hash.** The content hash of the immediately preceding committed
 block in chain order (global per case, not per tab). The first block carries the
-literal string "genesis". This forms the chain link.
+literal string "genesis". This forms the chain link. Chain order is the order in which
+blocks were saved, not the order of their commit timestamps.
 
 **Ed25519 signature.** A digital signature over the canonical payload, produced with
 the examiner's Ed25519 private key. The canonical payload is constructed from four
@@ -104,6 +105,26 @@ matches. That next block receives CHAIN BREAK -- detail "chains to altered block
 The TAMPERED block is the root cause; the CHAIN BREAK on the following block is the
 downstream effect. This precedence is intentional: the block that actually changed is
 named TAMPERED, and downstream breaks point back to it by sequence number.
+
+### Chain breaks caused by versions before v0.14.1
+
+Versions up to v0.14.0 chose the previous block by commit timestamp instead of save
+order. If two blocks were committed within the same second, or the system clock moved
+back between commits, a new block could link to an earlier block than the one saved
+just before it. An unaltered case then shows CHAIN BREAK -- detail "does not chain to
+prior block (deleted or reordered)". The link is part of the signed payload, so later
+versions report these breaks and do not repair them.
+
+A break is consistent with this cause when all of the following hold:
+
+- the block's own content hash and signature verify;
+- its `previous_block_hash` equals the `content_hash` of an earlier block in the same
+  export, not a hash that is missing from it;
+- the `committed_at` value of the block it links to is the same as, or later than, that
+  of the block immediately before it in sequence.
+
+This is an explanation to weigh, not proof that nothing was altered. A deleted block
+normally leaves a `previous_block_hash` that matches no block in the export.
 
 ---
 
