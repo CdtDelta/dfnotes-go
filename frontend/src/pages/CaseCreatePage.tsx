@@ -58,6 +58,8 @@ export default function CaseCreatePage() {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        // The form is still behind the dialog; Enter there must not create the case.
+        if (noPasswordConfirm) return;
         setError('');
 
         if (!caseNumber.trim()) {

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 interface Props {
     onGoBack: () => void;
@@ -8,6 +8,15 @@ interface Props {
 // Shown both when the "Require a case password" box is unchecked and again on
 // Create, so the examiner confirms the irreversible choice twice.
 export default function NoCasePasswordConfirmDialog({ onGoBack, onConfirm }: Props) {
+    const goBackRef = useRef<HTMLButtonElement>(null);
+
+    // autoFocus loses to the click that opened the dialog, which leaves focus on
+    // the form behind it. Focus once that click has finished.
+    useEffect(() => {
+        const timer = setTimeout(() => goBackRef.current?.focus(), 0);
+        return () => clearTimeout(timer);
+    }, []);
+
     // Escape must only ever cancel; there is no keyboard path to confirm
     // other than tabbing to the confirm button deliberately.
     useEffect(() => {
@@ -56,7 +65,7 @@ export default function NoCasePasswordConfirmDialog({ onGoBack, onConfirm }: Pro
                     <button
                         type="button"
                         onClick={onGoBack}
-                        autoFocus
+                        ref={goBackRef}
                         className="flex-1 py-2 px-4 rounded border border-[var(--border-accent-bright)] bg-[var(--bg-accent)] text-[var(--text-primary)] transition-colors"
                     >
                         Go back

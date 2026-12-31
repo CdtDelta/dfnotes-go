@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -386,6 +387,69 @@ func TestNoteBlockRepoCRUD(t *testing.T) {
 	if last.BlockID != "block-2" {
 		t.Fatalf("expected block-2 as last, got %s", last.BlockID)
 	}
+}
+
+// A new block must link to the last saved block, not the one with the latest
+// commit time, or an untouched case reports a broken chain.
+func testLastBlockFollowsSaveOrder(t *testing.T, secondOffset time.Duration) {
+	t.Helper()
+	db := setupTestDB(t)
+	ctx := context.Background()
+	user := createTestUser(t, db)
+	c := createTestCase(t, db, user.UserID)
+	repo := NewNoteBlockRepo(db)
+	first := time.Now().UTC().Truncate(time.Second)
+
+	// Several blocks, so a pass cannot come from a lucky tie break.
+	prev := "genesis"
+	for i := 0; i < 6; i++ {
+		at := first
+		if i > 0 {
+			at = first.Add(secondOffset)
+		}
+		// Block ids run backwards, so index order differs from save order.
+		block := &models.NoteBlock{
+			BlockID:       fmt.Sprintf("block-%d", 9-i),
+			CaseID:        c.CaseID,
+			ContentHash:   fmt.Sprintf("hash-%d", i),
+			PrevHash:      prev,
+			Signature:     []byte("sig"),
+			EncryptedBody: []byte("body"),
+			AuthorID:      user.UserID,
+			CreatedAt:     at,
+		}
+		if err := repo.Create(ctx, block); err != nil {
+			t.Fatalf("Create block %d: %v", i, err)
+		}
+		last, err := repo.GetLastBlock(ctx, c.CaseID)
+		if err != nil {
+			t.Fatalf("GetLastBlock after block %d: %v", i, err)
+		}
+		if last.BlockID != block.BlockID {
+			t.Fatalf("after saving %s, last block is %s", block.BlockID, last.BlockID)
+		}
+		prev = last.ContentHash
+	}
+
+	chain, err := repo.ListByCaseChainOrder(ctx, c.CaseID)
+	if err != nil {
+		t.Fatalf("ListByCaseChainOrder: %v", err)
+	}
+	want := "genesis"
+	for _, b := range chain {
+		if b.PrevHash != want {
+			t.Fatalf("%s links to %s, want %s", b.BlockID, b.PrevHash, want)
+		}
+		want = b.ContentHash
+	}
+}
+
+func TestGetLastBlockSameSecond(t *testing.T) {
+	testLastBlockFollowsSaveOrder(t, 0)
+}
+
+func TestGetLastBlockClockMovedBack(t *testing.T) {
+	testLastBlockFollowsSaveOrder(t, -time.Hour)
 }
 
 func TestNoteBlockWithTags(t *testing.T) {
