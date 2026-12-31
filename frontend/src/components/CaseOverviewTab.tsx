@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { services } from '../../wailsjs/go/models';
-import { UpdateCaseClassification, ToggleAttorneyClientPrivilege } from '../../wailsjs/go/main/App';
+import { UpdateCaseClassification, ToggleAttorneyClientPrivilege } from '../../wailsjs/go/app/App';
 import ClassificationBadge from './ClassificationBadge';
 
 const CLASSIFICATION_LEVELS = [

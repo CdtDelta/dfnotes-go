@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { GetConfig, SaveConfig, GetDBPath, ChooseDirectory, GetBackupStatus, TriggerBackupNow, LoadTemplates, SaveTemplates, GetVersion, GetDocReminderSettings, SaveDocReminderSettings, GetIdleLockMinutes, SaveIdleLockMinutes } from '../../wailsjs/go/main/App';
+import { GetConfig, SaveConfig, GetDBPath, ChooseDirectory, GetBackupStatus, TriggerBackupNow, LoadTemplates, SaveTemplates, GetVersion, GetDocReminderSettings, SaveDocReminderSettings, GetIdleLockMinutes, SaveIdleLockMinutes } from '../../wailsjs/go/app/App';
 import { config, backup } from '../../wailsjs/go/models';
 import { CONFIG_SAVED_EVENT } from '../utils/configEvents';
 import ErrorMessage from '../components/ErrorMessage';

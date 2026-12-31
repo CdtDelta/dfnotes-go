@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { WindowShow, WindowSetAlwaysOnTop } from '../../wailsjs/runtime/runtime';
-import { SnoozeDockReminder, PauseDocReminder } from '../../wailsjs/go/main/App';
+import { SnoozeDockReminder, PauseDocReminder } from '../../wailsjs/go/app/App';
 
 interface Props {
     minutesElapsed: number;

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
-import { TagBlock, UntagBlock, GetBlockIndicators, GetAttachment, GetLinkedTasks, LinkNoteToTask, ListTasks } from '../../wailsjs/go/main/App';
+import { TagBlock, UntagBlock, GetBlockIndicators, GetAttachment, GetLinkedTasks, LinkNoteToTask, ListTasks } from '../../wailsjs/go/app/App';
 import ManualIOCModal from './ManualIOCModal';
 import PromoteFactModal from './PromoteFactModal';
 import { services, models } from '../../wailsjs/go/models';

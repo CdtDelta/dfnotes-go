@@ -6,7 +6,7 @@ import {
     DeleteTimelineEntry,
     GetConfig,
     NormalizeTimelineTimestamp,
-} from '../../wailsjs/go/main/App';
+} from '../../wailsjs/go/app/App';
 import { models, services } from '../../wailsjs/go/models';
 import ErrorMessage from './ErrorMessage';
 import { CONFIG_SAVED_EVENT } from '../utils/configEvents';

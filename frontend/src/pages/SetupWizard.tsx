@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { SetupIdentity, ConfirmTOTPSetup, InitializeDatabase, GetDefaultDBPath, ChooseDBSavePath, PointDatabase, CheckFirstLaunch } from '../../wailsjs/go/main/App';
+import { SetupIdentity, ConfirmTOTPSetup, InitializeDatabase, GetDefaultDBPath, ChooseDBSavePath, PointDatabase, CheckFirstLaunch } from '../../wailsjs/go/app/App';
 import { ClipboardSetText } from '../../wailsjs/runtime/runtime';
 import { services } from '../../wailsjs/go/models';
 import { useAuth } from '../context/AuthContext';

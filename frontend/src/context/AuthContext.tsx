@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
-import { CheckFirstLaunch, GetUserInfo } from '../../wailsjs/go/main/App';
+import { CheckFirstLaunch, GetUserInfo } from '../../wailsjs/go/app/App';
 import { services } from '../../wailsjs/go/models';
 
 type AppState = 'loading' | 'setup' | 'login' | 'authenticated' | 'db-missing';

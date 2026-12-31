@@ -1,6 +1,6 @@
 //go:build !production
 
-package main
+package csp
 
 import "github.com/wailsapp/wails/v2/pkg/options/assetserver"
 

@@ -8,7 +8,7 @@ import {
     previewLinkUri,
     remarkGfmNoAutolink,
 } from '../utils/markdownPreview';
-import { GetAttachment } from '../../wailsjs/go/main/App';
+import { GetAttachment } from '../../wailsjs/go/app/App';
 import { services } from '../../wailsjs/go/models';
 import { ambiguousNote, evidenceLabel, linkAddressSuffix, resolveEvidenceRef } from '../utils/evidenceLinks';
 

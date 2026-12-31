@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { CommitNote, ListNotes } from '../../wailsjs/go/main/App';
+import { CommitNote, ListNotes } from '../../wailsjs/go/app/App';
 import { services } from '../../wailsjs/go/models';
 import NoteBlockCard from './NoteBlockCard';
 import NoteEditor from './NoteEditor';

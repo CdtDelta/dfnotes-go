@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import TurndownService from 'turndown';
-import { SaveAttachment, AttachImage } from '../../wailsjs/go/main/App';
+import { SaveAttachment, AttachImage } from '../../wailsjs/go/app/App';
 import { services } from '../../wailsjs/go/models';
 import MarkdownRenderer from './MarkdownRenderer';
 

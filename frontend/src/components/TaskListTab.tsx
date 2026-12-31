@@ -3,7 +3,7 @@ import {
     ListTasks, CreateTask, UpdateTaskStatus, UpdateTask, DeleteTask,
     LinkNoteToTask, UnlinkNoteFromTask,
     LoadTemplates, ApplyTemplate, GetTemplatePlaceholders, ListNotes, ListEvidenceNotes,
-} from '../../wailsjs/go/main/App';
+} from '../../wailsjs/go/app/App';
 import { models, config, services } from '../../wailsjs/go/models';
 import ErrorMessage from './ErrorMessage';
 import { substitutePlaceholders } from '../utils/placeholders';

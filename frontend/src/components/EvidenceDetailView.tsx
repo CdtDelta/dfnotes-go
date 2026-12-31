@@ -2,7 +2,7 @@ import { useState, useRef } from 'react';
 import {
     UpdateEvidenceStatus, AddCustodyEntry, TagEvidence, UntagEvidence,
     UpdateEvidenceCurrentLocation, UpdateEvidenceArchiveLocation,
-} from '../../wailsjs/go/main/App';
+} from '../../wailsjs/go/app/App';
 import { services } from '../../wailsjs/go/models';
 import TagBadge from './TagBadge';
 import TagSelector from './TagSelector';
