@@ -1,4 +1,4 @@
-package main
+package csp
 
 import (
 	"net/http"

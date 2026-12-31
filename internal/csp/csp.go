@@ -1,8 +1,10 @@
-package main
+package csp
 
 import (
 	"net/http"
 	"strings"
+
+	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 )
 
 // contentSecurityPolicy is defense in depth against script injection through
@@ -45,6 +47,10 @@ var trustedTypesReportOnly = strings.Join([]string{
 	"require-trusted-types-for 'script'",
 	"trusted-types dfnotes-note",
 }, "; ")
+
+// Middleware returns the AssetServer middleware for this build: the policy
+// headers in a production build, nothing under wails dev.
+func Middleware() assetserver.Middleware { return assetMiddleware }
 
 // withCSP sets the Content-Security-Policy headers on every AssetServer
 // response, including the index.html that Wails rewrites to inject its

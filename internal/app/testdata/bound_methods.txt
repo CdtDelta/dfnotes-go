@@ -1,0 +1,94 @@
+AddCustodyEntry func(*App, services.AddCustodyEntryRequest) (*services.EvidenceResponse, error)
+AddEvidence func(*App, services.AddEvidenceRequest) (*services.EvidenceResponse, error)
+ApplyTemplate func(*App, string, string, *string, map[string]string) error
+AttachImage func(*App, string) (*services.AttachmentResponse, error)
+CancelClose func(*App)
+CheckFirstLaunch func(*App) (bool, error)
+ChooseDBOpenPath func(*App) (string, error)
+ChooseDBSavePath func(*App) (string, error)
+ChooseDirectory func(*App) (string, error)
+ChooseExportSavePath func(*App, string) (string, error)
+CloseAfterFlush func(*App)
+CommitNote func(*App, services.CommitNoteRequest) (*services.NoteBlockResponse, error)
+ConfirmTOTPSetup func(*App, string) (bool, error)
+CreateCase func(*App, services.CreateCaseRequest) (*services.CaseResponse, error)
+CreateCaseFact func(*App, models.CreateCaseFactRequest) (models.CaseFact, error)
+CreateTag func(*App, services.CreateTagRequest) (*services.TagResponse, error)
+CreateTask func(*App, string, string, string, *string) (*models.Task, error)
+CreateTimelineEntry func(*App, models.CreateTimelineEntryRequest) (*models.TimelineEntry, error)
+DeleteCaseFact func(*App, string) error
+DeleteTag func(*App, string) error
+DeleteTask func(*App, string) error
+DeleteTimelineEntry func(*App, string) error
+DiscardNoteDraft func(*App, string, string) error
+ExportCase func(*App, string, string, string) error
+ExportCasePDF func(*App) error
+GetAttachment func(*App, string, string) (*services.AttachmentResponse, error)
+GetBackupStatus func(*App) backup.Status
+GetBlockIndicators func(*App, string) ([]ioc.BlockIOC, error)
+GetCase func(*App, string) (*services.CaseResponse, error)
+GetCaseFacts func(*App, string) ([]models.CaseFact, error)
+GetCaseIndicators func(*App, string, bool) ([]ioc.Indicator, error)
+GetConfig func(*App) config.Config
+GetDBPath func(*App) string
+GetDefaultDBPath func(*App) string
+GetDocReminderSettings func(*App) app.DocReminderSettings
+GetEvidence func(*App, string) (*services.EvidenceResponse, error)
+GetFactTypes func(*App) []string
+GetIdleLockMinutes func(*App) int
+GetIndicatorLinkedFacts func(*App, string) ([]models.CaseFact, error)
+GetLinkedTasks func(*App, string) ([]models.Task, error)
+GetNoteDraft func(*App, string, string) (services.NoteDraft, error)
+GetTemplatePlaceholders func(*App, string) ([]string, error)
+GetTimelineEntries func(*App, string) ([]models.TimelineEntry, error)
+GetUserInfo func(*App) (*services.LoginScreenInfo, error)
+GetVersion func(*App) string
+InitializeDatabase func(*App, string) error
+IsDocReminderPaused func(*App) bool
+LinkNoteToTask func(*App, string, string) error
+ListCases func(*App) ([]services.CaseResponse, error)
+ListEvidence func(*App, string) ([]services.EvidenceResponse, error)
+ListEvidenceNotes func(*App, string, string) ([]services.NoteBlockResponse, error)
+ListNotes func(*App, string) ([]services.NoteBlockResponse, error)
+ListTags func(*App) ([]services.TagResponse, error)
+ListTasks func(*App, string) ([]models.Task, error)
+LoadTemplates func(*App) ([]config.TaskTemplate, error)
+LockCase func(*App, string) error
+LockSession func(*App) error
+Login func(*App, services.LoginRequest) (*services.LoginResponse, error)
+MarkManualIOC func(*App, string, string, string, string) (ioc.UpsertResult, error)
+MoveDatabase func(*App, string) error
+NormalizeTimelineTimestamp func(*App, string) (string, error)
+PauseDocReminder func(*App)
+PointDatabase func(*App, string) error
+PromoteIndicatorToFact func(*App, string, models.CreateCaseFactRequest) (models.CaseFact, error)
+ReportActivity func(*App)
+RestorePromotedIndicator func(*App, string) ([]string, error)
+ResumeDocReminder func(*App)
+SaveAttachment func(*App, services.SaveAttachmentRequest) (*services.AttachmentResponse, error)
+SaveConfig func(*App, config.Config) error
+SaveDocReminderSettings func(*App, bool, int) error
+SaveIdleLockMinutes func(*App, int) error
+SaveNoteDraft func(*App, string, string, string) error
+SaveTemplates func(*App, []config.TaskTemplate) error
+SetupIdentity func(*App, services.SetupRequest) (*services.SetupResponse, error)
+SnoozeDockReminder func(*App, int)
+TagBlock func(*App, services.TagBlockRequest) error
+TagEvidence func(*App, services.TagEvidenceRequest) error
+ToggleAttorneyClientPrivilege func(*App, string) error
+TriggerBackupNow func(*App) error
+UnlinkNoteFromTask func(*App, string, string) error
+UnlockCase func(*App, services.UnlockCaseRequest) error
+UntagBlock func(*App, services.TagBlockRequest) error
+UntagEvidence func(*App, services.TagEvidenceRequest) error
+UpdateCaseClassification func(*App, string, string) error
+UpdateCaseFact func(*App, string, models.UpdateCaseFactRequest) (models.CaseFact, error)
+UpdateEvidenceArchiveLocation func(*App, string, string) error
+UpdateEvidenceCurrentLocation func(*App, string, string, string) error
+UpdateEvidenceStatus func(*App, services.UpdateEvidenceStatusRequest) (*services.EvidenceResponse, error)
+UpdateIndicatorStatus func(*App, string, string) error
+UpdateIndicatorType func(*App, string, string, bool) (ioc.TypeChangeResult, error)
+UpdateTask func(*App, string, string, string, *string) error
+UpdateTaskStatus func(*App, string, string) error
+UpdateTimelineEntry func(*App, models.UpdateTimelineEntryRequest) (*models.TimelineEntry, error)
+VerifyChain func(*App, string) (app.ChainVerificationResult, error)
