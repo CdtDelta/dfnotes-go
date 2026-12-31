@@ -279,7 +279,10 @@ build/bin/dfnotes-go
 
 **Indicators**
 - A URL detected in a note no longer keeps punctuation from the text around it. `[text](http://example.test/x)` used to be recorded as `http://example.test/x)`, and a sentence-ending full stop or comma was kept too. Closing brackets, sentence punctuation and emphasis marks at the end are now dropped; brackets that belong to the address, as in `wiki/Foo_(bar)`, are kept
-- Indicators already stored are not changed. To correct one, set it to false positive and mark the right text by hand
+- A URL in a code span or code block no longer keeps the closing backtick, so it is highlighted in the note as well
+- Two Markdown links written with no space between them are recorded as two URLs, not one joined value
+- Curly quotes, an ellipsis character and full-width punctuation right after a URL are dropped, and `http://` with nothing after it is not recorded
+- Indicators already stored are not changed. To correct one, set it to false positive and mark the right text by hand. The corrected value is a new indicator and starts as detected, even if the old one was confirmed
 
 **Fixes**
 - The hover note on a shared evidence name lists the item numbers in order

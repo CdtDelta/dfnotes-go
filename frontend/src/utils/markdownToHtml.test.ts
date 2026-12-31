@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { services } from '../../wailsjs/go/models';
 import { renderNoteHtml } from './markdownToHtml';
+import type { BlockIOC } from './iocTypes';
 
 const item = (id: string, number: string, name: string, created: string) =>
     ({ evidence_item_id: id, item_number: number, name, created_at: created }) as services.EvidenceResponse;
@@ -71,5 +72,23 @@ describe('evidence links in a committed note', () => {
         const el = render('`[[Laptop]]` and `[[E001]]`');
         expect(el.querySelector('[data-evidence-ambiguous], [data-evidence-id]')).toBeNull();
         expect(el.textContent).toContain('[[Laptop]] and [[E001]]');
+    });
+});
+
+describe('URL indicators are highlighted where the URL is shown', () => {
+    const ioc = (value: string) =>
+        ({ indicator_id: 'i-' + value, type: 'url', value, raw_value: value, status: 'detected' }) as unknown as BlockIOC;
+    const marks = (content: string, values: string[]) => {
+        const host = document.createElement('div');
+        host.innerHTML = renderNoteHtml(content, [], values.map(ioc), null);
+        return Array.from(host.querySelectorAll('.ioc-highlight')).map((e) => e.textContent);
+    };
+
+    it('in a code span, a code block, a link address and emphasis', () => {
+        const url = 'http://example.test/x';
+        expect(marks('`' + url + '`', [url])).toEqual([url]);
+        expect(marks('```\nwget ' + url + '\n```', [url])).toEqual([url]);
+        expect(marks('[advisory](' + url + ')', [url])).toEqual([url]);
+        expect(marks('**' + url + '** and ~~' + url + '~~.', [url])).toEqual([url, url]);
     });
 });

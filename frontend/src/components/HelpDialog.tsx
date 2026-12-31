@@ -311,7 +311,10 @@ const helpSections: HelpSection[] = [
                     that are part of the address are kept. If a URL really ends in one of those characters,
                     select the exact text and mark it by hand. Notes committed in v0.14.6 or earlier may
                     have stored a URL with a trailing bracket or full stop. Those values are not changed
-                    automatically: set the old one to false positive and mark the correct text by hand.
+                    automatically: set the old one to false positive and mark the correct text by hand. A
+                    corrected value is a new indicator and starts as detected, even if you had confirmed
+                    the old one, so confirm it again. The same applies when a later note brings in the
+                    clean form of a URL that an older note stored with the extra character.
                 </p>
                 <h3>Reviewing IOCs</h3>
                 <p>

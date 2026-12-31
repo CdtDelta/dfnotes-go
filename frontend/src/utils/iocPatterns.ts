@@ -25,7 +25,7 @@ export const IOC_PATTERNS: IOCPattern[] = [
     },
     {
         type: 'url',
-        regex: /\b(?:https?|ftp):\/\/[^\s<>"']+/gi,
+        regex: /\b(?:https?|ftp):\/\/[^\s<>"'`]+/gi,
         label: 'URL',
     },
     {

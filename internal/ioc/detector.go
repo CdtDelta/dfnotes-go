@@ -11,7 +11,7 @@ import (
 
 var (
 	reURL = regexp.MustCompile(
-		`(?i)\b(https?|ftp)://[^\s<>"']+`,
+		"(?i)\\b(https?|ftp)://[^\\s<>\"'`]+",
 	)
 
 	reIPv4 = regexp.MustCompile(
@@ -77,31 +77,86 @@ var nonTLDExtensions = map[string]struct{}{
 	"jpg": {}, "png": {}, "gif": {},
 }
 
-// trimURL drops characters at the end of a URL match that belong to the text
-// around the URL and not to the URL: sentence punctuation, Markdown emphasis
-// marks, and a closing bracket with no opening partner inside the match (the
-// ")" of a Markdown link, or of a URL written in parentheses). A URL with
-// balanced brackets, such as a wiki path ending in "_(disambiguation)", is
-// kept whole. The rule follows the GFM autolink "extended autolink path
-// validation". A URL that really ends in one of these characters can still
-// be recorded exactly with a manual mark.
-func trimURL(u string) string {
-	const closers = ")]}"
-	const openers = "([{"
-	for len(u) > 0 {
-		last := u[len(u)-1]
-		if strings.IndexByte(".,;:!?*_~", last) >= 0 {
-			u = u[:len(u)-1]
-			continue
+// The URL pattern stops at a backtick: a raw backtick is not valid in a URL
+// (it is written %60), so one after a URL is the end of a Markdown code span.
+//
+// urlTrailing lists characters that, at the end of a match, belong to the
+// text around the URL: sentence punctuation, Markdown emphasis marks, and the
+// typographic quotes, ellipsis and full-width punctuation that pasted text
+// brings along.
+const urlTrailing = ".,;:!?*_~" +
+	"\u2018\u2019\u201c\u201d\u00ab\u00bb\u2039\u203a\u2026" +
+	"\u3001\u3002\uff0c\uff0e\uff01\uff1f\uff1a\uff1b\uff09\u300d\u300f\u3011"
+
+// cleanURL cuts a raw URL match down to the URL itself. It returns "" when
+// nothing usable is left.
+//
+// First the match ends at the first closing bracket that has no opening
+// partner earlier in the match. That is the ")" of a Markdown link or of a
+// URL written in parentheses, and it also separates two links written with
+// no space between them. A URL with balanced brackets, such as a wiki path
+// ending in "_(disambiguation)" or an IPv6 host, is kept whole. Then trailing
+// punctuation is dropped, as GFM autolinks do. A URL that really ends in one
+// of these characters can still be recorded exactly with a manual mark.
+func cleanURL(u string) string {
+	var round, square, curly int
+scan:
+	for i := 0; i < len(u); i++ {
+		switch u[i] {
+		case '(':
+			round++
+		case '[':
+			square++
+		case '{':
+			curly++
+		case ')':
+			if round == 0 {
+				u = u[:i]
+				break scan
+			}
+			round--
+		case ']':
+			if square == 0 {
+				u = u[:i]
+				break scan
+			}
+			square--
+		case '}':
+			if curly == 0 {
+				u = u[:i]
+				break scan
+			}
+			curly--
 		}
-		if k := strings.IndexByte(closers, last); k >= 0 &&
-			strings.Count(u, closers[k:k+1]) > strings.Count(u, openers[k:k+1]) {
-			u = u[:len(u)-1]
-			continue
-		}
-		break
+	}
+	u = strings.TrimRight(u, urlTrailing)
+	// "http://..." in prose is not a URL: require something after the scheme.
+	if i := strings.Index(u, "://"); i < 0 || i+3 >= len(u) {
+		return ""
 	}
 	return u
+}
+
+// findURLs returns the cleaned URLs in content, in order. After each one the
+// search resumes right behind the cleaned value, not behind the raw match, so
+// a second URL that the raw match swallowed is still found.
+func findURLs(content string) []string {
+	var out []string
+	for pos := 0; pos < len(content); {
+		loc := reURL.FindStringIndex(content[pos:])
+		if loc == nil {
+			break
+		}
+		start, end := pos+loc[0], pos+loc[1]
+		u := cleanURL(content[start:end])
+		if u == "" {
+			pos = end
+			continue
+		}
+		out = append(out, u)
+		pos = start + len(u)
+	}
+	return out
 }
 
 // DetectIOCs scans plaintext content and returns deduplicated IOC matches.
@@ -130,10 +185,9 @@ func DetectIOCs(content string) []IOCMatch {
 	}
 
 	// URL before domain (more specific).
-	urlMatches := reURL.FindAllString(content, -1)
+	urlMatches := findURLs(content)
 	urlSet := make(map[string]struct{}, len(urlMatches))
 	for _, m := range urlMatches {
-		m = trimURL(m)
 		add(IOCTypeURL, m)
 		urlSet[m] = struct{}{}
 	}
