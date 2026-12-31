@@ -581,7 +581,7 @@ const helpSections: HelpSection[] = [
         content: (
             <div className="help-text">
                 <p>
-                    Automated backups copy the case database on a regular schedule.
+                    Automated backups save a complete copy of the case database on a regular schedule.
                     Configure backups in File &gt; Settings under the <strong>Backup</strong> section.
                 </p>
                 <h3>Configuration</h3>
@@ -593,7 +593,9 @@ const helpSections: HelpSection[] = [
                 </ul>
                 <h3>Backup Files</h3>
                 <p>
-                    Backup files are raw copies of the case database named with an ISO 8601 timestamp:
+                    Each backup is a complete snapshot of the database, including everything saved up
+                    to the moment it runs, and is checked before it is kept. You do not need to close
+                    the application or lock the case first. Files are named with an ISO 8601 timestamp:
                 </p>
                 <p><code>dfnotes-go_backup_20250315T143000Z.db</code></p>
                 <p>
@@ -632,7 +634,6 @@ const helpSections: HelpSection[] = [
                 <ul>
                     <li><code>README.txt</code> -- description and chain verification instructions</li>
                     <li><code>case_metadata.json</code> -- case metadata in plaintext JSON</li>
-                    <li><code>[CASENUMBER].db</code> -- the encrypted case database</li>
                     <li><code>master_notes/</code> -- one markdown file per committed block from Master Notes</li>
                     <li><code>evidence/[ITEM]/</code> -- metadata and block files for each evidence item.
                         The metadata.json for each item includes <code>current_location</code> and{' '}
@@ -642,12 +643,29 @@ const helpSections: HelpSection[] = [
                     <li><code>case_facts.json</code> -- all case facts; <code>source_ioc_id</code> refers to an indicator</li>
                     <li><code>timeline.json</code> -- all timeline entries</li>
                     <li><code>tasks.json</code> -- all tasks with status and linked block references</li>
+                    <li><code>attachments/</code> -- the images your notes reference, one file per image,
+                        plus <code>index.json</code>. A note refers to an image as{' '}
+                        <code>attachment:[id]</code>; the file is named with that id, and{' '}
+                        <code>index.json</code> lists its original file name, type, size, SHA-256 and
+                        the blocks that reference it.</li>
+                    <li><code>audit_log.json</code> -- the case's audit log entries, oldest first</li>
                     <li><code>chain_verification.json</code> -- full hash chain data for independent verification</li>
                 </ul>
                 <p>
                     JSON files carry a <code>format_version</code> field so tools reading them can tell
                     which layout they use. A file without one is version 1. In this release{' '}
                     <code>ioc_summary.json</code> and <code>case_facts.json</code> are version 2.
+                </p>
+                <h3>The Database Is Not Included</h3>
+                <p>
+                    The archive does not contain the dfnotes-go database. The database holds every
+                    case in your installation, not only the one you are exporting, so the archive
+                    carries this case's records as plain files instead. Everything in it can be read
+                    without dfnotes-go. To reopen a case in the application, use your original
+                    database or one of its backups; keep backups for that purpose.
+                </p>
+                <p>
+                    Each export is recorded in the case's audit log.
                 </p>
                 <h3>Important</h3>
                 <p>

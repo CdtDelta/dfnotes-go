@@ -156,6 +156,21 @@ pasted from untrusted sources. Treat them as untrusted input: view them as plain
 or in a Markdown viewer with HTML rendering disabled, not in a browser or a renderer
 that executes HTML.
 
+Images referenced by notes are in `attachments/`. A note refers to an image as
+`attachment:<id>`, and the image file is named `<id>` plus an extension, so the note
+files are never rewritten and their content hashes keep matching.
+`attachments/index.json` lists each image's original file name, content type, size,
+SHA-256 and the blocks that reference it, and lists under `missing` any reference
+whose image could not be read at export time. The SHA-256 values are computed when
+the archive is written. A block's signature covers its text, including the
+attachment id, but not the image bytes.
+
+`audit_log.json` holds the case's audit entries, oldest first. Audit entries are
+not signed or chained.
+
+The archive does not contain the dfnotes-go database (archives made by v0.14.1 and
+earlier did). Nothing in the verification steps below needs it.
+
 ### Verification steps
 
 **Step 1: Content hash.** For each block, locate the corresponding markdown file
