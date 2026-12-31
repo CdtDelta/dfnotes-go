@@ -188,7 +188,7 @@ jobs:
         run: |
           cd artifacts
           find . -name "*.tar.gz" -o -name "*.zip" | sort | while read f; do
-            sha256sum "$f" | sed 's|.*/||'
+            sha256sum "$f" | sed 's|  .*/|  |'
           done > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
