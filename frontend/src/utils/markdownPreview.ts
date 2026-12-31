@@ -11,6 +11,10 @@ import { gfmTaskListItemFromMarkdown } from 'mdast-util-gfm-task-list-item';
 // are inserted by NoteEditor.tsx.
 export const EVIDENCE_PREFIX = 'evidence://';
 export const ATTACHMENT_PREFIX = 'attachment:';
+// Marks a [[name]] that matches more than one evidence item. The rest of the
+// URI is the hover note, percent-encoded. It is drawn as flagged text, never
+// as a link.
+export const AMBIGUOUS_PREFIX = 'evidence-ambiguous:';
 
 // Evidence links pass through; everything else goes through react-markdown's
 // default sanitizer, which keeps http, https, mailto, tel and relative URLs
@@ -20,7 +24,7 @@ export const ATTACHMENT_PREFIX = 'attachment:';
 const REFUSED = 'javascript:void(0)';
 
 export function previewLinkUri(href: string): string {
-    if (href.startsWith(EVIDENCE_PREFIX)) return href;
+    if (href.startsWith(EVIDENCE_PREFIX) || href.startsWith(AMBIGUOUS_PREFIX)) return href;
     const safe = uriTransformer(href);
     return safe === REFUSED ? '' : safe;
 }

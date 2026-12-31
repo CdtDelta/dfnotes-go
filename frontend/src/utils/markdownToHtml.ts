@@ -5,6 +5,8 @@ import { gfmTaskListItem, gfmTaskListItemHtml } from 'micromark-extension-gfm-ta
 import { services } from '../../wailsjs/go/models';
 import { applyIOCHighlights } from './highlightIOCs';
 import type { BlockIOC } from './iocTypes';
+import { ambiguousNote, evidenceLabel, linkAddressSuffix, resolveEvidenceRef } from './evidenceLinks';
+import { noteHtml } from './trustedHtml';
 
 // GFM autolink-literal is intentionally excluded. It converts bare URLs and
 // www. domains into <a href> tags, which causes the Wails WebView to attempt
@@ -25,25 +27,28 @@ const GFM_HTML_EXTENSIONS = [gfmStrikethroughHtml, gfmTableHtml, gfmTaskListItem
  */
 const OPEN = '';
 const CLOSE = '';
-const TOKEN = /([EAL])(\d+)/g;
+const TOKEN = /([EALX])(\d+)/g;
 // The same token after micromark percent-encodes it inside a URL.
-const ENCODED_TOKEN = /%EE%80%80([EAL])(\d+)%EE%80%81/g;
+const ENCODED_TOKEN = /%EE%80%80([EALX])(\d+)%EE%80%81/g;
 
 // Attachment IDs are the lowercase UUID from uuid.New().String() in
 // note_service.go; anything else stays an ordinary Markdown image.
 const ATTACHMENT = /!\[([^\]]*)\]\(attachment:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\)/g;
 
 const EVIDENCE_CLASS = 'text-blue-400 hover:text-blue-300 underline cursor-pointer';
+const AMBIGUOUS_CLASS = 'underline decoration-dotted cursor-help';
 const ATTACHMENT_CLASS = 'max-w-full rounded';
 
 type Placeholder =
     | { kind: 'E'; source: string; evidenceId: string; label: string }
+    | { kind: 'X'; source: string; note: string }
     | { kind: 'A'; source: string; attachmentId: string; alt: string }
     | { kind: 'L'; source: string };
 
 function substitutePlaceholders(
     content: string,
     evidenceItems: services.EvidenceResponse[],
+    committedAt: string | null,
 ): { text: string; table: Placeholder[] } {
     const table: Placeholder[] = [];
     const token = (p: Placeholder) => {
@@ -53,18 +58,17 @@ function substitutePlaceholders(
 
     let text = content.replace(/[]/g, (ch) => token({ kind: 'L', source: ch }));
 
-    const sorted = [...evidenceItems].sort((a, b) => a.created_at.localeCompare(b.created_at));
     text = text.replace(/\[\[([^\]]+)\]\]/g, (match, ref: string) => {
-        const trimmed = ref.trim().toLowerCase();
-        const item =
-            sorted.find((e) => e.item_number.toLowerCase() === trimmed) ??
-            sorted.find((e) => e.name.toLowerCase() === trimmed);
-        if (!item) return match;
+        const found = resolveEvidenceRef(ref, evidenceItems, committedAt);
+        if (found.kind === 'none') return match;
+        if (found.kind === 'ambiguous') {
+            return token({ kind: 'X', source: match, note: ambiguousNote(found.items) });
+        }
         return token({
             kind: 'E',
             source: match,
-            evidenceId: item.evidence_item_id,
-            label: `${item.item_number}: ${item.name}`,
+            evidenceId: found.item.evidence_item_id,
+            label: evidenceLabel(found.item),
         });
     });
 
@@ -87,6 +91,14 @@ function buildPlaceholder(doc: Document, p: Placeholder): Node {
         span.setAttribute('data-evidence-id', p.evidenceId);
         span.setAttribute('role', 'button');
         span.textContent = p.label;
+        return span;
+    }
+    if (p.kind === 'X') {
+        const span = doc.createElement('span');
+        span.className = AMBIGUOUS_CLASS;
+        span.setAttribute('data-evidence-ambiguous', '');
+        span.setAttribute('title', p.note);
+        span.textContent = p.source;
         return span;
     }
     if (p.kind === 'A') {
@@ -155,15 +167,25 @@ function unwrapAttachmentParagraphs(root: Element): void {
     }
 }
 
-// Remote images never load (CSP would block them anyway) and links whose URL
-// micromark refused (javascript:, data:, file:, ...) lose their href, so a
-// click can neither navigate nor reload the app.
+// Remote images never load (CSP would block them anyway). No link from note
+// text reaches the page as a link: each <a> becomes a <span> holding the same
+// content, followed by its address as plain text, so the reader sees where it
+// pointed and there is nothing to click, middle-click or drag. A URL that
+// micromark refused (javascript:, data:, file:, ...) arrives as href="" and
+// is reported as not shown.
 function neutralizeUrls(root: Element): void {
     for (const img of root.querySelectorAll('img:not([data-attachment-id])')) {
         img.setAttribute('src', '');
     }
-    for (const a of root.querySelectorAll('a[href=""]')) {
-        a.removeAttribute('href');
+    const doc = root.ownerDocument;
+    for (const a of Array.from(root.querySelectorAll('a'))) {
+        const span = doc.createElement('span');
+        span.setAttribute('data-note-link', '');
+        const title = a.getAttribute('title');
+        if (title) span.setAttribute('title', title);
+        span.append(...Array.from(a.childNodes));
+        const suffix = linkAddressSuffix(span.textContent ?? '', a.getAttribute('href'));
+        a.replaceWith(span, ...(suffix ? [doc.createTextNode(suffix)] : []));
     }
 }
 
@@ -171,14 +193,17 @@ function neutralizeUrls(root: Element): void {
  * Renders a note block to HTML for NoteBlockCard. The result is produced
  * from micromark's safe output plus elements built with DOM APIs in an inert
  * document (nothing loads or runs there), so no note text is ever parsed as
- * markup. IOC highlights are applied last, to text nodes only.
+ * markup. IOC highlights are applied last, to text nodes only. committedAt
+ * is the block's commit time; [[name]] links consider only evidence items
+ * that existed by then (see evidenceLinks.ts).
  */
 export function renderNoteHtml(
     content: string,
     evidenceItems: services.EvidenceResponse[],
     iocs: BlockIOC[],
+    committedAt: string | null = null,
 ): string {
-    const { text, table } = substitutePlaceholders(content, evidenceItems);
+    const { text, table } = substitutePlaceholders(content, evidenceItems, committedAt);
     const html = micromark(text, {
         extensions: GFM_EXTENSIONS,
         htmlExtensions: GFM_HTML_EXTENSIONS,
@@ -186,7 +211,7 @@ export function renderNoteHtml(
 
     const doc = document.implementation.createHTMLDocument('');
     const root = doc.body;
-    root.innerHTML = html;
+    root.innerHTML = noteHtml(html);
 
     const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const textNodes: Text[] = [];

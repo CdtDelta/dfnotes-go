@@ -7,6 +7,7 @@ import TagBadge from './TagBadge';
 import TagSelector from './TagSelector';
 import IOCContextMenu from './IOCContextMenu';
 import { renderNoteHtml } from '../utils/markdownToHtml';
+import { noteHtml } from '../utils/trustedHtml';
 import type { BlockIOC, IOCStatus, IOCType } from '../utils/iocTypes';
 
 interface NoteBlockCardProps {
@@ -137,8 +138,8 @@ export default function NoteBlockCard({ block, caseId, evidenceItems, onEvidence
     // of the subtree entirely, preventing the insertBefore crashes caused by the
     // previous TreeWalker approach on the live DOM.
     const highlightedHtml = useMemo(
-        () => renderNoteHtml(block.content, evidenceItems || [], iocs),
-        [block.content, evidenceItems, iocs],
+        () => noteHtml(renderNoteHtml(block.content, evidenceItems || [], iocs, block.created_at)),
+        [block.content, block.created_at, evidenceItems, iocs],
     );
 
     // Load attachment images that were pre-converted to <img data-attachment-id>.
