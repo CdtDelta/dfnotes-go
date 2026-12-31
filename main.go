@@ -84,6 +84,9 @@ func main() {
 		// Keep empty. Wails then rejects IPC from any origin except the app's
 		// own, so a remote page loaded into the window cannot call bindings.
 		BindingsAllowedOrigins: "",
+		// The app has no drag and drop feature. Refusing drops means a link
+		// or file dragged onto the window cannot be opened in it.
+		DragAndDrop: &options.DragAndDrop{DisableWebViewDrop: true},
 	})
 
 	if err != nil {

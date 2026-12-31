@@ -31,6 +31,31 @@ func TestCSPScriptSrcIsSelfOnly(t *testing.T) {
 	}
 }
 
+func TestCSPStyleSrcIsSelfOnly(t *testing.T) {
+	d := parseCSP(t, contentSecurityPolicy)
+	if got := strings.Join(d["style-src"], " "); got != "'self'" {
+		t.Fatalf("style-src = %q, want 'self' only", got)
+	}
+}
+
+// Trusted Types stays report-only until it is proven on every platform. If
+// it moves into the enforced policy, that is a design decision, not a tweak.
+func TestTrustedTypesIsReportOnly(t *testing.T) {
+	enforced := parseCSP(t, contentSecurityPolicy)
+	for _, name := range []string{"require-trusted-types-for", "trusted-types"} {
+		if _, ok := enforced[name]; ok {
+			t.Errorf("%s is in the enforced policy", name)
+		}
+	}
+	report := parseCSP(t, trustedTypesReportOnly)
+	if got := strings.Join(report["require-trusted-types-for"], " "); got != "'script'" {
+		t.Errorf("require-trusted-types-for = %q", got)
+	}
+	if got := strings.Join(report["trusted-types"], " "); got != "dfnotes-note" {
+		t.Errorf("trusted-types = %q", got)
+	}
+}
+
 func TestCSPLocksDownDefaults(t *testing.T) {
 	d := parseCSP(t, contentSecurityPolicy)
 	want := map[string]string{
@@ -66,5 +91,8 @@ func TestWithCSPSetsHeader(t *testing.T) {
 
 	if got := rec.Header().Get("Content-Security-Policy"); got != contentSecurityPolicy {
 		t.Fatalf("header = %q, want policy", got)
+	}
+	if got := rec.Header().Get("Content-Security-Policy-Report-Only"); got != trustedTypesReportOnly {
+		t.Fatalf("report-only header = %q, want Trusted Types policy", got)
 	}
 }
