@@ -80,6 +80,16 @@ func (s *IdentityService) Setup(ctx context.Context, req SetupRequest) (*SetupRe
 	if req.Name == "" || req.Password == "" {
 		return nil, errors.New("name and password are required")
 	}
+	if err := checkPasswordLength("password", req.Password); err != nil {
+		return nil, err
+	}
+	// Setup creates the one identity of this database. If one exists already,
+	// a second would leave two users and an undefined "first" one.
+	if _, err := s.userRepo.GetFirst(ctx); err == nil {
+		return nil, errors.New("this database already has an identity; log in instead")
+	} else if !errors.Is(err, models.ErrNotFound) {
+		return nil, err
+	}
 
 	salt, err := crypto.GenerateSalt()
 	if err != nil {
@@ -152,7 +162,7 @@ func (s *IdentityService) Setup(ctx context.Context, req SetupRequest) (*SetupRe
 	}
 
 	details, _ := json.Marshal(map[string]string{"action": "identity_setup", "user_id": userID})
-	s.auditRepo.Create(ctx, &models.AuditLog{
+	recordAudit(ctx, s.auditRepo, &models.AuditLog{
 		LogID:      uuid.New().String(),
 		UserID:     userID,
 		Action:     models.AuditActionCreate,
@@ -228,7 +238,7 @@ func (s *IdentityService) LoginFirstUser(ctx context.Context, req LoginRequest) 
 
 	now := time.Now().UTC()
 	details, _ := json.Marshal(map[string]string{"action": "login"})
-	s.auditRepo.Create(ctx, &models.AuditLog{
+	recordAudit(ctx, s.auditRepo, &models.AuditLog{
 		LogID:      uuid.New().String(),
 		UserID:     user.UserID,
 		Action:     models.AuditActionLogin,

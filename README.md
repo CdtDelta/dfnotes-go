@@ -1,6 +1,6 @@
 # dfnotes-go
 
-**Version 0.14.3**
+**Version 0.14.4**
 
 A cross-platform desktop application for recording and managing case notes during digital forensic investigations. Built with Go (Wails v2) and React, dfnotes-go provides a structured, tamper-evident note-taking system with a verifiable chain of custody for all entries.
 
@@ -254,6 +254,27 @@ build/bin/dfnotes-go
 ---
 
 ## Changelog
+
+### v0.14.4 (2026-12-31)
+
+**Backend Checks**
+
+These are checks the interface already made. The backend now makes them too, so they hold whatever calls it.
+- A locked case no longer serves its evidence, timeline, tasks, case facts or indicators, and nothing can be added to it, until it is unlocked
+- Login and case passwords must be at least 8 characters, checked when they are set
+- Setup refuses to create a second identity in a database that already has one
+- Moving or switching the database, saving templates and changing settings need a login. The database location can only be changed with Change Location
+- Notes committed at the same moment can no longer link to the same previous note
+- PDF export refuses to run if more than one case is unlocked, instead of picking one
+- Saving evidence, timeline entries, tasks, case facts and indicator changes while another program is using the database now gives a plain message instead of "database is locked"
+- A failed audit log write is now reported in the application log instead of being ignored
+
+**Fixes**
+- Setup wizard: choosing Open Existing Database now goes to the login page. It used to ask for a new identity, which added a second identity to the database
+- Database-missing page: Create New Database now goes to the setup wizard. It used to show the same page again until the app was restarted
+- Settings: saving the other settings no longer switches a just-saved documentation reminder setting back
+- The Settings and Theme menu items no longer open their windows by themselves after login when they were clicked on the login screen
+- The signed payload, hashes, chain verification and encryption are unchanged; no migration
 
 ### v0.14.3 (2026-12-31)
 

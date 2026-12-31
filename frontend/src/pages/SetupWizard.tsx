@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { SetupIdentity, ConfirmTOTPSetup, InitializeDatabase, GetDefaultDBPath, ChooseDBSavePath, PointDatabase } from '../../wailsjs/go/main/App';
+import { SetupIdentity, ConfirmTOTPSetup, InitializeDatabase, GetDefaultDBPath, ChooseDBSavePath, PointDatabase, CheckFirstLaunch } from '../../wailsjs/go/main/App';
 import { ClipboardSetText } from '../../wailsjs/runtime/runtime';
 import { services } from '../../wailsjs/go/models';
 import { useAuth } from '../context/AuthContext';
@@ -10,7 +10,7 @@ import PasswordInput from '../components/PasswordInput';
 type Step = 'dbpath' | 'identity' | 'password' | 'totp' | 'recovery';
 
 export default function SetupWizard() {
-    const { setSetupComplete } = useAuth();
+    const { setSetupComplete, resetToLogin } = useAuth();
     const [step, setStep] = useState<Step>('dbpath');
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
@@ -88,7 +88,16 @@ export default function SetupWizard() {
         setLoading(true);
         try {
             await PointDatabase(dbPath.trim());
-            setStep('identity');
+            // An existing database normally has its identity already. Asking
+            // for a new one here would be refused by the backend, so go to
+            // the login page. Only a database with no identity yet (setup
+            // was abandoned part way) continues with the wizard.
+            const needsIdentity = await CheckFirstLaunch();
+            if (needsIdentity) {
+                setStep('identity');
+            } else {
+                await resetToLogin();
+            }
         } catch (err: unknown) {
             setError(err instanceof Error ? err.message : String(err));
             setShowFileExistsPrompt(false);

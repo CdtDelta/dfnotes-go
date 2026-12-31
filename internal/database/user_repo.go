@@ -63,7 +63,7 @@ func (r *UserRepo) GetByID(ctx context.Context, userID string) (*models.UserIden
 func (r *UserRepo) GetFirst(ctx context.Context) (*models.UserIdentity, error) {
 	row := r.db.QueryRowContext(ctx,
 		`SELECT user_id, name, organization, public_key, encrypted_private_key, salt, totp_enabled, totp_secret_encrypted, recovery_codes_hash, created_at
-		 FROM users LIMIT 1`)
+		 FROM users ORDER BY created_at, rowid LIMIT 1`)
 
 	var u models.UserIdentity
 	var createdAt string

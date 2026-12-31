@@ -75,6 +75,8 @@ func (s *CaseService) CreateCase(ctx context.Context, req CreateCaseRequest) (*C
 		}
 	} else if req.CaseNumber == "" || req.Title == "" || req.CasePassword == "" {
 		return nil, errors.New("case number, title, and case password are required")
+	} else if err := checkPasswordLength("case password", req.CasePassword); err != nil {
+		return nil, err
 	}
 
 	if req.Classification == "" {
@@ -154,7 +156,7 @@ func (s *CaseService) CreateCase(ctx context.Context, req CreateCaseRequest) (*C
 		"case_number":            req.CaseNumber,
 		"case_password_required": casePasswordRequired,
 	})
-	s.auditRepo.Create(ctx, &models.AuditLog{
+	recordAudit(ctx, s.auditRepo, &models.AuditLog{
 		LogID:      uuid.New().String(),
 		CaseID:     &caseID,
 		UserID:     user.UserID,
@@ -225,7 +227,7 @@ func (s *CaseService) UpdateCaseClassification(ctx context.Context, caseID, newL
 
 	user := s.session.User()
 	details, _ := json.Marshal(map[string]string{"field": "classification_level", "new_value": newLevel})
-	s.auditRepo.Create(ctx, &models.AuditLog{
+	recordAudit(ctx, s.auditRepo, &models.AuditLog{
 		LogID:      uuid.New().String(),
 		CaseID:     &caseID,
 		UserID:     user.UserID,
@@ -262,7 +264,7 @@ func (s *CaseService) ToggleAttorneyClientPrivilege(ctx context.Context, caseID 
 	}
 	user := s.session.User()
 	details, _ := json.Marshal(map[string]string{"field": "attorney_client_privilege", "new_value": newValueStr})
-	s.auditRepo.Create(ctx, &models.AuditLog{
+	recordAudit(ctx, s.auditRepo, &models.AuditLog{
 		LogID:      uuid.New().String(),
 		CaseID:     &caseID,
 		UserID:     user.UserID,
