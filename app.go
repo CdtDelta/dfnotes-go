@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"mime"
@@ -39,10 +40,13 @@ type DocReminderSettings struct {
 }
 
 type App struct {
-	ctx             context.Context
-	cfg             *config.Config
-	db              *database.DB
-	dbMissing       bool // cfg.DatabasePath set but file absent
+	ctx       context.Context
+	cfg       *config.Config
+	db        *database.DB
+	dbMissing bool // cfg.DatabasePath set but file absent
+	// dbStartupError is set when the configured database exists but could not
+	// be opened at startup. CheckFirstLaunch shows it and exits.
+	dbStartupError  string
 	session         *services.Session
 	identityService *services.IdentityService
 	caseService     *services.CaseService
@@ -89,8 +93,23 @@ func (a *App) startup(ctx context.Context) {
 	}
 
 	if err := a.openDatabase(cfg.DatabasePath); err != nil {
-		log.Fatalf("failed to open database at %s: %v", cfg.DatabasePath, err)
+		// Do not exit here: no window exists yet, so the user would see the
+		// app fail to start with no reason given. The frontend's first call,
+		// CheckFirstLaunch, shows the message and then exits.
+		log.Printf("failed to open database at %s: %v", cfg.DatabasePath, err)
+		a.dbStartupError = startupDatabaseMessage(cfg.DatabasePath, err)
 	}
+}
+
+// startupDatabaseMessage is what the user is shown when the database cannot
+// be opened at startup.
+func startupDatabaseMessage(path string, err error) string {
+	if errors.Is(err, database.ErrInUse) {
+		return "Another program has the database open:\n" + path +
+			"\n\nClose that program (a SQLite browser, for example), then start dfnotes-go again." +
+			"\n\nNothing in the database was changed."
+	}
+	return "The database could not be opened:\n" + path + "\n\n" + err.Error()
 }
 
 func (a *App) openDatabase(path string) error {
@@ -153,6 +172,17 @@ func (a *App) shutdown(ctx context.Context) {
 // CheckFirstLaunch returns true if the DB is not yet initialized (no path set),
 // or (false, error) if the configured DB file is missing, or false for normal auth flow.
 func (a *App) CheckFirstLaunch() (bool, error) {
+	if a.dbStartupError != "" {
+		// The database exists but is not open. Nothing else in the app can
+		// work, and falling through would offer the setup wizard over a
+		// database that is already there. Say why, then exit.
+		wailsruntime.MessageDialog(a.ctx, wailsruntime.MessageDialogOptions{
+			Type:    wailsruntime.ErrorDialog,
+			Title:   "dfnotes-go cannot open the database",
+			Message: a.dbStartupError,
+		})
+		os.Exit(1)
+	}
 	if a.dbMissing {
 		return false, fmt.Errorf("database file not found at %s -- the file may have been moved or deleted", a.cfg.DatabasePath)
 	}
@@ -273,6 +303,9 @@ func (a *App) snapshotDatabase(dest string) error {
 func (a *App) CommitNote(req services.CommitNoteRequest) (*services.NoteBlockResponse, error) {
 	resp, err := a.noteService.CommitNote(a.ctx, req)
 	if err != nil {
+		if database.IsBusy(err) {
+			return nil, errors.New(noteNotSavedBusyMessage)
+		}
 		return nil, err
 	}
 	// Best-effort IOC detection -- failure does not fail the commit.
@@ -1025,6 +1058,12 @@ func (a *App) AttachImage(caseID string) (*services.AttachmentResponse, error) {
 }
 
 var reUnsafeFileNameChar = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
+
+// noteNotSavedBusyMessage replaces SQLite's "database is locked" when a commit
+// gives up because another program is using the database. The commit has
+// already waited out the busy timeout by then.
+const noteNotSavedBusyMessage = "The note was not saved: another program is using the database. " +
+	"Your text is still in the editor. Close the other program, then commit again."
 
 // dialogHoldTimeout is how long a file dialog waits for the database to go
 // idle before it opens anyway.

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"embed"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -108,15 +109,45 @@ func init() {
 // or earlier is in WAL mode; the switch checkpoints its -wal file and removes
 // it. It cannot happen while another program has the database open, and in
 // that case the open fails rather than carry on in WAL mode.
+//
+// SQLite reports that in one of two ways: the PRAGMA fails with SQLITE_BUSY,
+// or it succeeds and returns the mode the database is still in. Both come
+// back as ErrInUse.
 func useRollbackJournal(sqlDB *sql.DB) error {
 	var mode string
 	if err := sqlDB.QueryRow("PRAGMA journal_mode=DELETE").Scan(&mode); err != nil {
+		if IsBusy(err) {
+			return fmt.Errorf("%w: switching to rollback journal mode: %v", ErrInUse, err)
+		}
 		return fmt.Errorf("set rollback journal mode: %w", err)
 	}
 	if !strings.EqualFold(mode, "delete") {
-		return fmt.Errorf("could not switch the database to rollback journal mode (it is in %q mode); close any other program that has the database open and try again", mode)
+		return fmt.Errorf("%w: it is still in %q journal mode", ErrInUse, mode)
 	}
 	return nil
+}
+
+// ErrInUse means the database could not be opened safely because another
+// program has it open.
+var ErrInUse = errors.New("another program has the database open")
+
+// SQLite primary result codes for "another connection is in the way".
+const (
+	sqliteBusy   = 5
+	sqliteLocked = 6
+)
+
+// IsBusy reports whether err is SQLite saying the database is locked by
+// another connection, in this program or another one. A write gets this after
+// waiting out the busy timeout while someone else is still reading or writing.
+func IsBusy(err error) bool {
+	var se *sqlite.Error
+	if !errors.As(err, &se) {
+		return false
+	}
+	// The low byte is the primary code; the rest is the extended code.
+	code := se.Code() & 0xff
+	return code == sqliteBusy || code == sqliteLocked
 }
 
 // Hold takes the database's only connection and keeps it idle until release

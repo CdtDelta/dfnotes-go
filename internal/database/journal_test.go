@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -242,5 +243,100 @@ func TestHoldBlocksUseAndReplacesConnection(t *testing.T) {
 	}
 	if got := pragmaString(t, db, "journal_mode"); got != "delete" {
 		t.Errorf("journal_mode = %q on the new connection, want delete", got)
+	}
+}
+
+// The first start of this version on a database another program still has
+// open in WAL mode: the switch cannot be made, so Open must refuse with
+// ErrInUse and leave the database as it was.
+func TestOpenRefusesWALDatabaseInUse(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "test.db")
+	db, err := Open(path)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	db.Close()
+
+	// The other program: its own connection, WAL mode, a read in progress.
+	other, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	other.SetMaxOpenConns(1)
+	var mode string
+	if err := other.QueryRow("PRAGMA journal_mode=WAL").Scan(&mode); err != nil || mode != "wal" {
+		t.Fatalf("put fixture in WAL mode: mode=%q err=%v", mode, err)
+	}
+	tx, err := other.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	var n int
+	if err := tx.QueryRow("SELECT COUNT(*) FROM tags").Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = Open(path)
+	if err == nil {
+		t.Fatal("Open succeeded while another connection held the WAL database")
+	}
+	if !errors.Is(err, ErrInUse) {
+		t.Fatalf("Open error = %v, want ErrInUse", err)
+	}
+	if err := tx.QueryRow("PRAGMA journal_mode").Scan(&mode); err != nil || mode != "wal" {
+		t.Errorf("database left in %q mode (err=%v), want wal untouched", mode, err)
+	}
+}
+
+// With the rollback journal a write waits for readers. When it gives up, the
+// error must be recognisable so the app can say something plainer than
+// "database is locked".
+func TestIsBusy(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "test.db")
+	db, err := Open(path)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer db.Close()
+	// Keep the test fast: do not wait the full busy timeout.
+	if _, err := db.Exec("PRAGMA busy_timeout=50"); err != nil {
+		t.Fatal(err)
+	}
+
+	other, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	other.SetMaxOpenConns(1)
+	tx, err := other.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	var n int
+	if err := tx.QueryRow("SELECT COUNT(*) FROM tags").Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = db.Exec("INSERT INTO tags (tag_id, name, color) VALUES ('busy', 'busy', '#000000')")
+	if err == nil {
+		t.Fatal("write succeeded while another connection held a read")
+	}
+	if !IsBusy(err) {
+		t.Errorf("IsBusy(%v) = false, want true", err)
+	}
+	if !IsBusy(fmt.Errorf("commit note: %w", err)) {
+		t.Error("IsBusy does not see through a wrapped error")
+	}
+	if IsBusy(nil) || IsBusy(errors.New("database is locked")) {
+		t.Error("IsBusy must be false for nil and for errors that are not from SQLite")
+	}
+
+	tx.Rollback()
+	if _, err := db.Exec("INSERT INTO tags (tag_id, name, color) VALUES ('busy', 'busy', '#000000')"); err != nil {
+		t.Errorf("write after the reader finished: %v", err)
 	}
 }
