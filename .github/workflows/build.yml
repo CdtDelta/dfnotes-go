@@ -77,6 +77,11 @@ jobs:
           cd frontend
           npm run typecheck
 
+      - name: Frontend tests
+        run: |
+          cd frontend
+          npm test
+
       - name: Package Linux binary
         run: |
           cd build/bin

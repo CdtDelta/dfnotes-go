@@ -1,6 +1,6 @@
 # dfnotes-go
 
-**Version 0.14.5**
+**Version 0.14.6**
 
 A cross-platform desktop application for recording and managing case notes during digital forensic investigations. Built with Go (Wails v2) and React, dfnotes-go provides a structured, tamper-evident note-taking system with a verifiable chain of custody for all entries.
 
@@ -181,6 +181,7 @@ Beyond integrity, it handles the practical side of forensic case work:
 - All note block content encrypted with AES-256-GCM
 - Lock App (File menu, Ctrl+Shift+L): wipes the login key, the signing key and every case key the app holds and returns to the login page without quitting. The same happens after a set time with no keyboard or mouse input in the app (Settings > Security, 15 minutes by default, 0 for never). Each lock is written to the audit log. An export or an open file dialog holds the idle lock off until it finishes
 - Note content is untrusted: a Content-Security-Policy blocks inline script and all off-origin loads, and links in notes cannot navigate the app window away (evidence links excepted)
+- Links in notes are drawn as text followed by their address, never as links, and the window refuses dropped links and files. The policy also refuses inline styles
 
 ### What is and is not protected
 
@@ -273,6 +274,21 @@ build/bin/dfnotes-go
 ---
 
 ## Changelog
+
+### v0.14.6 (2026-12-31)
+
+**Note display**
+- A Markdown link in a note is shown as its text followed by its address in brackets, in the committed note and in the preview, the way the PDF export already prints it. Nothing from note text is drawn as a link any more. An address the app refuses to keep (javascript:, data:, file: and similar) shows as "(address not shown)"
+- `[[name]]` evidence links: a name links only when exactly one item with that name existed when the note was committed. When two or more match, the text stays as typed with a dotted underline and a hover note listing the matching item numbers. Item number links such as `[[E001]]` are unchanged. Stored notes are not changed; this is display only
+- In the preview, `[[...]]` inside code is left as typed
+
+**Security**
+- The Content-Security-Policy no longer allows inline styles
+- The window refuses dropped links and files
+- Trusted Types is sent as a report-only policy: nothing is blocked, and anything it would catch is written to the log as a `[CSP] report-only` line
+
+**Development**
+- Frontend unit tests (`npm test` in `frontend/`), run in CI
 
 ### v0.14.5 (2026-12-31)
 

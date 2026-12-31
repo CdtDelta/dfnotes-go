@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import {
+    AMBIGUOUS_PREFIX,
     ATTACHMENT_PREFIX,
     EVIDENCE_PREFIX,
     previewImageUri,
@@ -9,6 +10,7 @@ import {
 } from '../utils/markdownPreview';
 import { GetAttachment } from '../../wailsjs/go/main/App';
 import { services } from '../../wailsjs/go/models';
+import { ambiguousNote, evidenceLabel, linkAddressSuffix, resolveEvidenceRef } from '../utils/evidenceLinks';
 
 interface MarkdownRendererProps {
     content: string;
@@ -17,24 +19,48 @@ interface MarkdownRendererProps {
     onEvidenceClick?: (evidenceItemId: string) => void;
 }
 
+// Escape Markdown punctuation so text cannot break out of the link text.
+const escapeMarkdown = (text: string): string => text.replace(/[\\`*_{}[\]()#+\-.!|~<>&]/g, '\\$&');
+
+// Matches a fenced block or a code span first, so [[...]] inside code is left
+// as typed, the way the committed card shows it.
+const EVIDENCE_OR_CODE = /(```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`+[^`\n]*`+)|\[\[([^\]]+)\]\]/g;
+
 // Replace [[E001]] or [[name]] with markdown links before rendering. Lookup
-// and label match the committed card (markdownToHtml.ts): item_number first,
-// then name, labelled "item_number: name".
+// and label come from evidenceLinks.ts, the same code the committed card
+// uses. The preview has no commit time yet, so every current item counts.
 function preprocessEvidenceLinks(
     content: string,
     evidenceItems: services.EvidenceResponse[]
 ): string {
-    const sorted = [...evidenceItems].sort((a, b) => a.created_at.localeCompare(b.created_at));
-    return content.replace(/\[\[([^\]]+)\]\]/g, (match, ref: string) => {
-        const trimmed = ref.trim().toLowerCase();
-        const item =
-            sorted.find((e) => e.item_number.toLowerCase() === trimmed) ??
-            sorted.find((e) => e.name.toLowerCase() === trimmed);
-        if (!item) return match;
-        // Escape Markdown punctuation so a name cannot break out of the link text.
-        const label = `${item.item_number}: ${item.name}`.replace(/[\\`*_{}[\]()#+\-.!|~<>&]/g, '\\$&');
-        return `[${label}](${EVIDENCE_PREFIX}${item.evidence_item_id})`;
+    return content.replace(EVIDENCE_OR_CODE, (match, code: string | undefined, ref: string) => {
+        if (code !== undefined) return match;
+        const found = resolveEvidenceRef(ref, evidenceItems, null);
+        if (found.kind === 'none') return match;
+        if (found.kind === 'ambiguous') {
+            return `[${escapeMarkdown(match)}](${AMBIGUOUS_PREFIX}${encodeURIComponent(ambiguousNote(found.items))})`;
+        }
+        return `[${escapeMarkdown(evidenceLabel(found.item))}](${EVIDENCE_PREFIX}${found.item.evidence_item_id})`;
     });
+}
+
+function decodeNote(encoded: string): string {
+    try {
+        return decodeURIComponent(encoded);
+    } catch {
+        return 'Matches more than one evidence item. Use the item number to link one.';
+    }
+}
+
+// Plain text of a rendered link's children, to tell whether the address is
+// already what the reader sees.
+function childText(children: unknown): string {
+    if (typeof children === 'string' || typeof children === 'number') return String(children);
+    if (Array.isArray(children)) return children.map(childText).join('');
+    if (children && typeof children === 'object' && 'props' in children) {
+        return childText((children as { props: { children?: unknown } }).props.children);
+    }
+    return '';
 }
 
 function AttachmentImage({ src, caseId, alt }: { src: string; caseId: string; alt?: string }) {
@@ -81,8 +107,25 @@ export default function MarkdownRenderer({ content, caseId, evidenceItems, onEvi
                             </button>
                         );
                     }
-                    // previewLinkUri returns '' for refused URLs: render an inert anchor.
-                    return href ? <a href={href} {...props}>{children}</a> : <a {...props}>{children}</a>;
+                    if (href?.startsWith(AMBIGUOUS_PREFIX)) {
+                        return (
+                            <span
+                                className="underline decoration-dotted cursor-help"
+                                title={decodeNote(href.slice(AMBIGUOUS_PREFIX.length))}
+                            >
+                                {children}
+                            </span>
+                        );
+                    }
+                    // No link from note text is drawn as a link. It shows as
+                    // text followed by its address, matching the committed
+                    // card. previewLinkUri returns '' for a refused URL.
+                    return (
+                        <>
+                            <span title={props.title}>{children}</span>
+                            {linkAddressSuffix(childText(children), href)}
+                        </>
+                    );
                 },
                 img: ({ node: _node, src, alt, ...props }) => {
                     if (src?.startsWith(ATTACHMENT_PREFIX)) {

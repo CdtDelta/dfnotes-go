@@ -127,8 +127,12 @@ const helpSections: HelpSection[] = [
                     <li>A single line break joins the lines into one, as in standard Markdown. Put a blank
                         line between lines, or use a bulleted list, to keep them separate.</li>
                     <li>HTML tags typed or pasted into a note display as literal text. They are not rendered.</li>
-                    <li>Links in notes are not clickable. Evidence links such as <code>[[E001]]</code> are
-                        the exception.</li>
+                    <li>Links in notes are not clickable. A Markdown link is shown as its text followed by
+                        its address in brackets, for example <code>vendor advisory (http://example.test/x)</code>,
+                        so you can always see where it pointed. An address the app refuses to keep, such as
+                        a <code>javascript:</code> one, shows as <code>(address not shown)</code>. The PDF
+                        export prints links the same way. Evidence links such as <code>[[E001]]</code> are
+                        the only links you can click.</li>
                     <li>Only attached images display. Images referenced by a web address do not load.</li>
                 </ul>
                 <h3>Commit Workflow</h3>
@@ -984,7 +988,14 @@ const helpSections: HelpSection[] = [
                     <code>DF-2025-001</code> depending on the case's configured prefix). Select an item
                     or type the item number directly, for example <code>[[E001]]</code>. The rendered link
                     displays as <code>E001: Item Name</code> and is clickable in the committed block view.
-                    Linking by item name is also supported as a fallback.
+                </p>
+                <p>
+                    You can also link by item name, for example <code>[[Laptop]]</code>. A name links
+                    only when exactly one evidence item with that name existed at the time the note was
+                    committed, so a note keeps its link if another item is given the same name later.
+                    When two or more items match, the app does not guess: the text stays as typed with
+                    a dotted underline, and hovering over it lists the matching item numbers. Use the
+                    item number to link the one you mean. The stored note text is never changed either way.
                 </p>
                 <h3>Paste Handling</h3>
                 <p>

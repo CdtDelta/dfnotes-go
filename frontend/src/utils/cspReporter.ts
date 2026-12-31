@@ -14,6 +14,9 @@ export function securityLog(msg: string): void {
 
 export function installCSPReporter(): void {
     document.addEventListener('securitypolicyviolation', (e: SecurityPolicyViolationEvent) => {
-        securityLog(`[CSP] blocked directive=${e.violatedDirective} uri=${e.blockedURI} source=${e.sourceFile}:${e.lineNumber}`);
+        // disposition is 'report' for the report-only Trusted Types policy:
+        // the write went ahead and is only being recorded.
+        const what = e.disposition === 'report' ? 'report-only' : 'blocked';
+        securityLog(`[CSP] ${what} directive=${e.violatedDirective} uri=${e.blockedURI} source=${e.sourceFile}:${e.lineNumber}`);
     });
 }
