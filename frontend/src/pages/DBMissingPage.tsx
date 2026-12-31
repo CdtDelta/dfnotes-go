@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChooseDBOpenPath, PointDatabase, GetConfig, SaveConfig } from '../../wailsjs/go/main/App';
+import { ChooseDBOpenPath, PointDatabase, GetConfig, SaveConfig } from '../../wailsjs/go/app/App';
 import { useAuth } from '../context/AuthContext';
 
 export default function DBMissingPage() {

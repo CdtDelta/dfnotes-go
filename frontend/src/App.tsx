@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { HashRouter, Routes, Route } from 'react-router-dom';
 import { EventsOn } from '../wailsjs/runtime/runtime';
-import { CancelClose, CloseAfterFlush, LockSession, ReportActivity } from '../wailsjs/go/main/App';
+import { CancelClose, CloseAfterFlush, LockSession, ReportActivity } from '../wailsjs/go/app/App';
 import { flushAllDrafts } from './hooks/useNoteDraft';
 import ConfirmDialog from './components/ConfirmDialog';
 import Modal, { MODAL_BUTTON_PRIMARY } from './components/Modal';

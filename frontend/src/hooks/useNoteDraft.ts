@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DiscardNoteDraft, GetNoteDraft, SaveNoteDraft } from '../../wailsjs/go/main/App';
+import { DiscardNoteDraft, GetNoteDraft, SaveNoteDraft } from '../../wailsjs/go/app/App';
 
 // Unsaved note text is saved as an encrypted draft so that locking the app,
 // by hand or after the idle time, does not lose it. The page holds the text

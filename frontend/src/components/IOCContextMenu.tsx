@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { UpdateIndicatorStatus } from '../../wailsjs/go/main/App';
+import { UpdateIndicatorStatus } from '../../wailsjs/go/app/App';
 import type { IOCStatus, IOCType } from '../utils/iocTypes';
 import { IOC_PATTERNS } from '../utils/iocPatterns';
 

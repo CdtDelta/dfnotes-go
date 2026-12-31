@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { GetFactTypes, PromoteIndicatorToFact } from '../../wailsjs/go/main/App';
+import { GetFactTypes, PromoteIndicatorToFact } from '../../wailsjs/go/app/App';
 import { models, services } from '../../wailsjs/go/models';
 import { FACT_TYPES, formatFactType, iocTypeToFactType } from '../utils/factTypes';
 import type { IOCType } from '../utils/iocTypes';

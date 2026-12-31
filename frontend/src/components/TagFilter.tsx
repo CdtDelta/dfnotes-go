@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { ListTags } from '../../wailsjs/go/main/App';
+import { ListTags } from '../../wailsjs/go/app/App';
 import { services } from '../../wailsjs/go/models';
 
 interface TagFilterProps {

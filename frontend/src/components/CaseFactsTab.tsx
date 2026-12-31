@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import {
     GetCaseFacts, CreateCaseFact, UpdateCaseFact, DeleteCaseFact, GetFactTypes,
     ListNotes, ListEvidenceNotes,
-} from '../../wailsjs/go/main/App';
+} from '../../wailsjs/go/app/App';
 import { models, services } from '../../wailsjs/go/models';
 import ErrorMessage from './ErrorMessage';
 

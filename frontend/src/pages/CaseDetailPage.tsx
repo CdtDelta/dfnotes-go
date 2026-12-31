@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { GetCase, UnlockCase, LockCase, ListEvidence, IsDocReminderPaused } from '../../wailsjs/go/main/App';
+import { GetCase, UnlockCase, LockCase, ListEvidence, IsDocReminderPaused } from '../../wailsjs/go/app/App';
 import { EventsOn } from '../../wailsjs/runtime/runtime';
 import { flushAllDrafts } from '../hooks/useNoteDraft';
 import ConfirmDialog from '../components/ConfirmDialog';

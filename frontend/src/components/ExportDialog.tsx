@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ExportCase, ChooseExportSavePath } from '../../wailsjs/go/main/App';
+import { ExportCase, ChooseExportSavePath } from '../../wailsjs/go/app/App';
 import { EventsOn } from '../../wailsjs/runtime/runtime';
 import PasswordInput from './PasswordInput';
 

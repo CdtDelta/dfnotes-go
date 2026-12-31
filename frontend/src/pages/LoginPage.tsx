@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Login } from '../../wailsjs/go/main/App';
+import { Login } from '../../wailsjs/go/app/App';
 import { useAuth } from '../context/AuthContext';
 import ErrorMessage from '../components/ErrorMessage';
 import PasswordInput from '../components/PasswordInput';

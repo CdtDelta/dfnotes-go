@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { VerifyChain } from '../../wailsjs/go/main/App';
-import { main } from '../../wailsjs/go/models';
+import { VerifyChain } from '../../wailsjs/go/app/App';
+import { app } from '../../wailsjs/go/models';
 import ErrorMessage from './ErrorMessage';
 
 interface ChainVerificationTabProps {
@@ -10,7 +10,7 @@ interface ChainVerificationTabProps {
 
 export default function ChainVerificationTab({ caseId, onNavigateToBlock }: ChainVerificationTabProps) {
     const [running, setRunning] = useState(false);
-    const [result, setResult] = useState<main.ChainVerificationResult | null>(null);
+    const [result, setResult] = useState<app.ChainVerificationResult | null>(null);
     const [error, setError] = useState('');
 
     const run = async () => {

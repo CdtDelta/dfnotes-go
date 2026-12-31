@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MoveDatabase, PointDatabase, ChooseDBSavePath, ChooseDBOpenPath } from '../../wailsjs/go/main/App';
+import { MoveDatabase, PointDatabase, ChooseDBSavePath, ChooseDBOpenPath } from '../../wailsjs/go/app/App';
 import { useAuth } from '../context/AuthContext';
 import ErrorMessage from './ErrorMessage';
 

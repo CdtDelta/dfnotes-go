@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, useCallback, ReactNode } from 'react';
-import { GetConfig, SaveConfig } from '../../wailsjs/go/main/App';
+import { GetConfig, SaveConfig } from '../../wailsjs/go/app/App';
 import { THEMES, lightThemes } from '../themes';
 
 interface ThemeContextValue {

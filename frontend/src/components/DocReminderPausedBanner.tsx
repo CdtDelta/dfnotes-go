@@ -1,4 +1,4 @@
-import { ResumeDocReminder } from '../../wailsjs/go/main/App';
+import { ResumeDocReminder } from '../../wailsjs/go/app/App';
 
 interface Props {
     onResume: () => void;

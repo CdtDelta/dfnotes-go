@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ListCases } from '../../wailsjs/go/main/App';
+import { ListCases } from '../../wailsjs/go/app/App';
 import { services } from '../../wailsjs/go/models';
 import CaseCard from '../components/CaseCard';
 import ErrorMessage from '../components/ErrorMessage';

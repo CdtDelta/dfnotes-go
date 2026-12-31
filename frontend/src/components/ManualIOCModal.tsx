@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { MarkManualIOC } from '../../wailsjs/go/main/App';
+import { MarkManualIOC } from '../../wailsjs/go/app/App';
 import { IOC_PATTERNS, detectIOCType } from '../utils/iocPatterns';
 import type { UpsertResult } from '../utils/iocTypes';
 import Modal, { MODAL_BUTTON_PRIMARY, MODAL_BUTTON_SECONDARY, MODAL_ERROR, MODAL_INPUT, MODAL_LABEL, MODAL_SELECT } from './Modal';

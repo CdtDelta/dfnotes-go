@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CreateCase, GetUserInfo } from '../../wailsjs/go/main/App';
+import { CreateCase, GetUserInfo } from '../../wailsjs/go/app/App';
 import ErrorMessage from '../components/ErrorMessage';
 import PasswordInput from '../components/PasswordInput';
 import NoCasePasswordConfirmDialog from '../components/NoCasePasswordConfirmDialog';

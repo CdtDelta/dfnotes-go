@@ -12,7 +12,7 @@ import (
 // set of exported methods is the app's whole interface to untrusted note
 // content. testdata/bound_methods.txt pins that set, with signatures. Adding,
 // removing or changing a binding must show up as an edit to that file in
-// review; a new binding also needs its gate listed in app_guard_test.go.
+// review; a new binding also needs its gate listed in guards_test.go.
 func TestBoundMethodsArePinned(t *testing.T) {
 	typ := reflect.TypeOf(&App{})
 	var got []string

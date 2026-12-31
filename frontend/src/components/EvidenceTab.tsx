@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { AddEvidence, ListEvidence, GetEvidence, UpdateEvidenceCurrentLocation } from '../../wailsjs/go/main/App';
+import { AddEvidence, ListEvidence, GetEvidence, UpdateEvidenceCurrentLocation } from '../../wailsjs/go/app/App';
 import { services } from '../../wailsjs/go/models';
 import EvidenceCard from './EvidenceCard';
 import EvidenceDetailView from './EvidenceDetailView';

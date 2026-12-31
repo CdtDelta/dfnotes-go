@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import {
     GetCaseFacts, GetCaseIndicators, GetIndicatorLinkedFacts,
     RestorePromotedIndicator, UpdateIndicatorStatus, UpdateIndicatorType,
-} from '../../wailsjs/go/main/App';
+} from '../../wailsjs/go/app/App';
 import { services, models } from '../../wailsjs/go/models';
 import type { Indicator, IOCStatus, IOCType, Occurrence, TypeChangeResult, TypeCollision } from '../utils/iocTypes';
 import { IOC_PATTERNS } from '../utils/iocPatterns';
