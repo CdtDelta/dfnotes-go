@@ -1,6 +1,6 @@
 # dfnotes-go
 
-**Version 0.14.4**
+**Version 0.14.5**
 
 A cross-platform desktop application for recording and managing case notes during digital forensic investigations. Built with Go (Wails v2) and React, dfnotes-go provides a structured, tamper-evident note-taking system with a verifiable chain of custody for all entries.
 
@@ -8,11 +8,11 @@ A cross-platform desktop application for recording and managing case notes durin
 
 ## What It Does
 
-dfnotes-go is built around a core principle: every note you write during an investigation should be defensible in legal proceedings. Every note block is hashed (SHA-256), digitally signed (Ed25519), encrypted (AES-256-GCM), and chained to the previous block. If anyone tampers with a block after it is committed, the chain breaks and the app shows it.
+dfnotes-go is built around a core principle: every note you write during an investigation should be defensible in legal proceedings. Every note block is hashed (SHA-256), digitally signed (Ed25519), encrypted (AES-256-GCM), and chained to the previous block. If anyone tampers with a block after it is committed, the chain breaks and the app shows it. That protection covers committed notes; see [What is and is not protected](#what-is-and-is-not-protected) for the records it does not cover.
 
 Beyond integrity, it handles the practical side of forensic case work:
 
-- Per-case encrypted storage with a separate case password (on by default, optional at creation)
+- Note text and note images encrypted per case, with a separate case password (on by default, optional at creation)
 - Evidence item tracking with configurable numbering and chain of custody logging
 - Automated IOC detection (12 types) with case-wide confirm/false positive/promote workflow: mark a value once and the status applies in every note that contains it
 - Manual IOC and Case Fact creation from selected text in committed block views
@@ -20,7 +20,8 @@ Beyond integrity, it handles the practical side of forensic case work:
 - Case timeline for key events
 - Task list with templates and note linking for investigation workflow tracking
 - Documentation reminder timer to prevent examiner tunnel vision
-- Encrypted export and automated backup
+- Encrypted case export and automated backup
+- Lock the app without quitting, by hand or after a set idle time
 - Built-in user guide (Help > User Guide)
 
 ---
@@ -34,13 +35,14 @@ Beyond integrity, it handles the practical side of forensic case work:
 - Per-case encryption key derived from the case password via Argon2id, or randomly generated for cases created without one
 - Optional case password, chosen per case at creation: the default is a separate case password; unchecking "Require a case password" creates a case that opens with the examiner login alone. The choice is confirmed twice with a plain-English warning and cannot be changed after creation. Passwordless cases show a "No case password" badge on the dashboard and a "Case password: Not required" line in Case Overview
 - Case lock/unlock -- walk away from your workstation without exposing case data
-- Multiple cases per installation, each independently encrypted
+- Multiple cases per installation, each with its own key for note text and images
 
 ### Note Taking
 - Markdown editor with live preview; formatted text and tables pasted from a browser or document convert to Markdown
 - Notes render as Markdown only: HTML tags display as literal text, links are not clickable (evidence links excepted), and only attached images display. A single line break joins lines; use a blank line or a bulleted list to keep them separate
 - Block commit workflow: write, preview, commit -- committed blocks are read-only and tamper-evident
-- Amendment workflow: original block stays intact, amendment references the original with a required reason
+- To correct a committed note, commit a new note that names the note it corrects. A linked amendment workflow is planned and not yet available
+- Unsaved note text is kept as an encrypted draft, saved a few seconds after you stop typing, so locking the app or a crash does not lose it. A draft is not a note: it is not signed, chained, exported or included in reports, and it is removed when you commit or discard it
 - Global hash chain per case: every committed block chains to the last saved block, regardless of which tab it came from or what the system clock says
 
 ### Evidence Management
@@ -123,7 +125,7 @@ Beyond integrity, it handles the practical side of forensic case work:
 - Applied immediately, persisted across restarts
 
 ### Backup
-- Automated encrypted backups: a complete snapshot of the SQLite database, taken through SQLite while the app is running and integrity-checked before it is kept (content is already AES-256-GCM encrypted at the application layer)
+- Automated backups: a complete snapshot of the SQLite database, taken through SQLite while the app is running and integrity-checked before it is kept. A backup is protected exactly as the database is: note text and images are encrypted, the other records are not (see [What is and is not protected](#what-is-and-is-not-protected)). Keep backups on an encrypted disk
 - Configurable destination, interval (default 6 hours), and retention count
 - Backup filenames include ISO 8601 UTC timestamps: `dfnotes-go_backup_YYYYMMDDTHHMMSSZ.db`
 - Persistent failure notification banner with snooze and dismiss options
@@ -172,12 +174,29 @@ Beyond integrity, it handles the practical side of forensic case work:
 
 ### Security
 - User identity with Ed25519 keypair generated on first launch
-- Optional TOTP MFA with QR code enrollment and one-time recovery codes
+- Optional TOTP MFA with QR code enrollment and one-time recovery codes. It protects logging in through the app; it does not add protection to a copied database file, where the note encryption depends on the password alone
 - Master key derived from application password via Argon2id
 - Per-case encryption keys wrapped by the master key. The case password is a second access gate on top of the examiner login, not a separate cryptographic boundary: anyone who has the login password can unwrap every case key
 - Every successful case unlock is written to the audit log as an UNLOCK entry, recording whether a case password was used
 - All note block content encrypted with AES-256-GCM
+- Lock App (File menu, Ctrl+Shift+L): wipes the login key, the signing key and every case key the app holds and returns to the login page without quitting. The same happens after a set time with no keyboard or mouse input in the app (Settings > Security, 15 minutes by default, 0 for never). Each lock is written to the audit log. An export or an open file dialog holds the idle lock off until it finishes
 - Note content is untrusted: a Content-Security-Policy blocks inline script and all off-origin loads, and links in notes cannot navigate the app window away (evidence links excepted)
+
+### What is and is not protected
+
+**Encrypted in the database:** the text of every committed note, every image attached to a note and every note draft (AES-256-GCM with the case's key), your signing key, and your two-factor secret.
+
+**Not encrypted in the database:** case names and numbers, evidence item details and their chain of custody log, timeline entries, case facts, tasks, indicators (including values picked out of notes, such as IP addresses and domains), tags and the audit log.
+
+A backup is a copy of the database, so the same split applies to it. Anyone who can read the database file or a backup can read the second list without any password. Keep the database and its backups on an encrypted disk (BitLocker, FileVault, LUKS).
+
+**Tamper-evident:** committed note blocks only. Chain of custody entries, evidence item details (including the acquisition hash), timeline entries, case facts, tasks, indicators and the audit log are ordinary database records. They are not hashed, signed or chained, and a change made directly in the database file would not be detected. Record anything that must be defensible in a committed note.
+
+**Two-factor** protects logging in through the app. It does not add protection to a copied database file: the note encryption depends on your password alone. Recovery codes let you log in without your authenticator; store them as carefully as the password.
+
+**Lock** protects an unattended screen. It wipes the keys the app holds and the backend then refuses work until you log in. It cannot promise that no trace of a key or of displayed text remains in the computer's memory until the app is quit, and it is not a defense against someone who can read the app's memory.
+
+**Drafts** are stored encrypted, and a replaced or deleted draft is overwritten in the database file. Earlier versions of a draft can still remain, encrypted, in disk space the filesystem has freed.
 
 ### Chain Verification
 - Button-triggered integrity check from the Chain Verification tab (far right of the tab bar)
@@ -254,6 +273,25 @@ build/bin/dfnotes-go
 ---
 
 ## Changelog
+
+### v0.14.5 (2026-12-31)
+
+**Lock**
+- File > Lock App (Ctrl+Shift+L) locks the app without quitting: the keys are wiped and the login page is shown. Logging in again is the normal login, and a case with a case password asks for it again
+- Lock after idle: Settings > Security, 15 minutes by default, 0 for never. Upgrading turns this on at 15 minutes
+- Each lock is recorded in the audit log as a LOGOUT entry with its reason (manual or idle)
+- Settings and the theme picker are closed by a lock and no longer reappear after the next login
+
+**Drafts**
+- Unsaved note text in Master Notes and in each evidence item's notes is saved as an encrypted draft about 3 seconds after you stop typing, and restored when the case is next opened. "Draft saved ... Not committed." shows under the editor, with Discard draft
+- A draft never becomes a note by itself: only Commit Note does that. Drafts are not signed, chained, audited, scanned for indicators, or included in the PDF or the 7z export. They are in backups, encrypted
+- Adds one database table (migration 018). Older versions open the database and ignore it
+
+**Documentation corrected**
+- README and Help now say exactly what is encrypted and what is not, what the tamper-evident chain covers and what it does not (the chain of custody log is not covered), and what two-factor protects
+- The amendment workflow described in earlier versions of this README and the User Guide was never available in the app. The text is removed; the feature is planned
+- Backups were described as encrypted. Note text and images in a backup are encrypted; the other records are not
+- The signed payload, hashes, chain verification and the encryption of committed notes are unchanged
 
 ### v0.14.4 (2026-12-31)
 

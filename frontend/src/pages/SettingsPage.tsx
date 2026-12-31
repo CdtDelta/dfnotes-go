@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { GetConfig, SaveConfig, GetDBPath, ChooseDirectory, GetBackupStatus, TriggerBackupNow, LoadTemplates, SaveTemplates, GetVersion, GetDocReminderSettings, SaveDocReminderSettings } from '../../wailsjs/go/main/App';
+import { GetConfig, SaveConfig, GetDBPath, ChooseDirectory, GetBackupStatus, TriggerBackupNow, LoadTemplates, SaveTemplates, GetVersion, GetDocReminderSettings, SaveDocReminderSettings, GetIdleLockMinutes, SaveIdleLockMinutes } from '../../wailsjs/go/main/App';
 import { config, backup } from '../../wailsjs/go/models';
 import { CONFIG_SAVED_EVENT } from '../utils/configEvents';
 import ErrorMessage from '../components/ErrorMessage';
@@ -159,6 +159,12 @@ export default function SettingsPage({ onClose }: SettingsPageProps) {
     const [reminderSavedMsg, setReminderSavedMsg] = useState('');
     const [reminderError, setReminderError] = useState('');
 
+    // Idle lock state. Saved by its own binding, like the reminder.
+    const [idleMinutes, setIdleMinutes] = useState(15);
+    const [initialIdleMinutes, setInitialIdleMinutes] = useState(15);
+    const [idleSavedMsg, setIdleSavedMsg] = useState('');
+    const [idleError, setIdleError] = useState('');
+
     const isDirty = cfg !== null && initialCfg !== null && (
         cfg.backup_enabled !== initialCfg.backup_enabled ||
         cfg.backup_dest_path !== initialCfg.backup_dest_path ||
@@ -169,11 +175,13 @@ export default function SettingsPage({ onClose }: SettingsPageProps) {
 
     const isReminderDirty = reminderEnabled !== initialReminderEnabled || reminderInterval !== initialReminderInterval;
 
-    const hasUnsavedChanges = isDirty || isReminderDirty;
+    const isIdleDirty = idleMinutes !== initialIdleMinutes;
+
+    const hasUnsavedChanges = isDirty || isReminderDirty || isIdleDirty;
 
     useEffect(() => {
-        Promise.all([GetConfig(), GetDBPath(), GetBackupStatus(), LoadTemplates(), GetVersion(), GetDocReminderSettings()])
-            .then(([c, p, bs, tpls, ver, rem]) => {
+        Promise.all([GetConfig(), GetDBPath(), GetBackupStatus(), LoadTemplates(), GetVersion(), GetDocReminderSettings(), GetIdleLockMinutes()])
+            .then(([c, p, bs, tpls, ver, rem, idle]) => {
                 setCfg(c);
                 setInitialCfg(c);
                 setDbPath(p);
@@ -187,6 +195,8 @@ export default function SettingsPage({ onClose }: SettingsPageProps) {
                 setReminderInterval(rem.intervalMinutes);
                 setInitialReminderEnabled(rem.enabled);
                 setInitialReminderInterval(rem.intervalMinutes);
+                setIdleMinutes(idle);
+                setInitialIdleMinutes(idle);
             })
             .catch((err: unknown) => setError(String(err)));
     }, []);
@@ -228,6 +238,18 @@ export default function SettingsPage({ onClose }: SettingsPageProps) {
             setTimeout(() => setReminderSavedMsg(''), 2000);
         } catch (err: unknown) {
             setReminderError(String(err));
+        }
+    };
+
+    const handleSaveIdle = async () => {
+        setIdleError('');
+        try {
+            await SaveIdleLockMinutes(idleMinutes);
+            setInitialIdleMinutes(idleMinutes);
+            setIdleSavedMsg('Saved');
+            setTimeout(() => setIdleSavedMsg(''), 2000);
+        } catch (err: unknown) {
+            setIdleError(String(err));
         }
     };
 
@@ -564,6 +586,56 @@ export default function SettingsPage({ onClose }: SettingsPageProps) {
                                         </svg>
                                         {reminderSavedMsg}
                                     </span>
+                                )}
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* Security */}
+                    <section className="mb-8">
+                        <h2 className="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-4">Security</h2>
+                        <div className="bg-gray-800 border border-gray-700 rounded-lg p-4 space-y-4">
+                            <div>
+                                <label htmlFor="idle-lock-minutes" className="block text-xs text-gray-400 mb-1">Lock after idle (minutes, 0 for never)</label>
+                                <input
+                                    id="idle-lock-minutes"
+                                    type="number"
+                                    min={0}
+                                    max={1440}
+                                    value={idleMinutes}
+                                    onChange={(e) => setIdleMinutes(Math.min(1440, Math.max(0, Math.floor(Number(e.target.value)) || 0)))}
+                                    className="w-32 px-3 py-1.5 bg-gray-700 border border-gray-600 rounded text-sm text-gray-200 focus:outline-none focus:border-blue-500"
+                                />
+                                <p className="mt-1.5 text-xs text-gray-400">
+                                    With no keyboard or mouse input in the app for this long, the app locks and asks for your login again.
+                                    Unsaved note text is kept as an encrypted draft. File &gt; Lock App locks at once.
+                                </p>
+                                {idleMinutes === 0 && (
+                                    <p className="mt-1.5 text-xs text-amber-500">
+                                        The app will stay unlocked until you lock or quit it.
+                                    </p>
+                                )}
+                            </div>
+
+                            {idleError && (
+                                <p className="text-xs text-red-400">{idleError}</p>
+                            )}
+
+                            <div className="flex items-center gap-4 pt-1">
+                                <button
+                                    onClick={handleSaveIdle}
+                                    className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded transition-colors text-sm"
+                                >
+                                    Save
+                                </button>
+                                {isIdleDirty && !idleSavedMsg && (
+                                    <span className="text-sm text-amber-400 flex items-center gap-1.5">
+                                        <span className="w-2 h-2 rounded-full bg-amber-400 inline-block" />
+                                        Unsaved changes
+                                    </span>
+                                )}
+                                {idleSavedMsg && (
+                                    <span className="text-sm text-green-400">{idleSavedMsg}</span>
                                 )}
                             </div>
                         </div>

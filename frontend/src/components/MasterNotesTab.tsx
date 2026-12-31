@@ -3,6 +3,8 @@ import { CommitNote, ListNotes } from '../../wailsjs/go/main/App';
 import { services } from '../../wailsjs/go/models';
 import NoteBlockCard from './NoteBlockCard';
 import NoteEditor from './NoteEditor';
+import DraftStatus from './DraftStatus';
+import { useNoteDraft } from '../hooks/useNoteDraft';
 import TagFilter from './TagFilter';
 import ErrorMessage from './ErrorMessage';
 
@@ -17,7 +19,8 @@ interface MasterNotesTabProps {
 }
 
 export default function MasterNotesTab({ caseId, evidenceItems, onEvidenceClick, onNavigateToTask, iocVersion, onIocStatusChange, onAddAsCaseFact }: MasterNotesTabProps) {
-    const [content, setContent] = useState('');
+    const draft = useNoteDraft(caseId, '');
+    const { content, setContent } = draft;
     const [notes, setNotes] = useState<services.NoteBlockResponse[]>([]);
     const [loading, setLoading] = useState(true);
     const [committing, setCommitting] = useState(false);
@@ -40,11 +43,13 @@ export default function MasterNotesTab({ caseId, evidenceItems, onEvidenceClick,
         if (!content.trim()) return;
         setCommitting(true);
         setError('');
+        draft.beginCommit();
         try {
             await CommitNote({ case_id: caseId, content: content.trim() } as services.CommitNoteRequest);
-            setContent('');
+            draft.committed();
             fetchNotes();
         } catch (err: unknown) {
+            draft.commitFailed();
             setError(err instanceof Error ? err.message : String(err));
         } finally {
             setCommitting(false);
@@ -69,7 +74,9 @@ export default function MasterNotesTab({ caseId, evidenceItems, onEvidenceClick,
                 onEvidenceClick={onEvidenceClick}
             />
 
-            <div className="flex justify-end">
+            <div className="flex items-center justify-between gap-3">
+                <DraftStatus savedAt={draft.savedAt} saveError={draft.saveError} onDiscard={draft.discard} />
+                <span className="flex-1" />
                 <button
                     onClick={handleCommit}
                     disabled={committing || !content.trim()}

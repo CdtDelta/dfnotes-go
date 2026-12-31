@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { GetCase, UnlockCase, LockCase, ListEvidence, IsDocReminderPaused } from '../../wailsjs/go/main/App';
 import { EventsOn } from '../../wailsjs/runtime/runtime';
+import { flushAllDrafts } from '../hooks/useNoteDraft';
 import { services } from '../../wailsjs/go/models';
 import ClassificationBadge from '../components/ClassificationBadge';
 import CaseOverviewTab from '../components/CaseOverviewTab';
@@ -65,7 +66,8 @@ export default function CaseDetailPage() {
     useEffect(() => {
         return () => {
             if (pageStateRef.current === 'unlocked' && caseId) {
-                LockCase(caseId).catch(() => {});
+                // Drafts first: a draft cannot be saved to a locked case.
+                void flushAllDrafts().finally(() => LockCase(caseId).catch(() => {}));
             }
             teardownReminder();
         };
@@ -171,6 +173,7 @@ export default function CaseDetailPage() {
     const handleLock = async () => {
         if (!caseId) return;
         try {
+            await flushAllDrafts();
             await LockCase(caseId);
             teardownReminder();
             if (isPasswordless) {
@@ -226,7 +229,8 @@ export default function CaseDetailPage() {
     useEffect(() => {
         const cleanup = EventsOn('menu:lock-case', () => {
             if (pageState === 'unlocked' && caseId) {
-                LockCase(caseId)
+                flushAllDrafts()
+                    .then(() => LockCase(caseId))
                     .then(() => {
                         teardownReminder();
                         if (isPasswordless) {

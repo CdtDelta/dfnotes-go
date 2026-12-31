@@ -69,6 +69,23 @@ const helpSections: HelpSection[] = [
                     Locking immediately purges the decryption key from memory. All case data requires the
                     password again to access.
                 </p>
+                <h3>Locking the App</h3>
+                <p>
+                    Use File &gt; Lock App (Ctrl+Shift+L / Cmd+Shift+L) to lock the whole application without
+                    quitting it. The login key, the signing key and every case key are wiped and the login page
+                    is shown. Log in again as usual; a case with a case password asks for it again.
+                </p>
+                <p>
+                    The app also locks by itself after a set time with no keyboard or mouse input in its
+                    window: 15 minutes by default, changed under Settings &gt; Security, where 0 means never.
+                    An export in progress or an open file dialog holds the idle lock off until it finishes.
+                    Every lock is recorded in the audit log.
+                </p>
+                <p>
+                    Unsaved note text is kept as an encrypted draft (see Note Taking). Other unsaved input,
+                    such as a half-filled timeline entry, case fact, task or evidence form, is lost when the
+                    app locks.
+                </p>
             </div>
         ),
     },
@@ -120,12 +137,26 @@ const helpSections: HelpSection[] = [
                     Committed blocks are encrypted and added to the tamper-evident hash chain. A committed block
                     cannot be edited or deleted.
                 </p>
-                <h3>Amendments</h3>
+                <h3>Correcting a Committed Note</h3>
                 <p>
-                    If a committed block contains an error, use the amendment workflow rather than editing.
-                    Click the amendment button on the block, enter an amendment reason, and write the corrected content.
-                    The original block remains intact in the chain. The amendment creates a new block that references
-                    the original. Both blocks are preserved in the record.
+                    A committed note cannot be edited. If it contains an error, commit a new note that names the
+                    note it corrects, by its time and what was wrong, and gives the correct information. Both
+                    notes stay in the signed chain. A linked amendment workflow is planned and is not available yet.
+                </p>
+                <h3>Drafts</h3>
+                <p>
+                    Text you have typed but not committed is saved as a draft about 3 seconds after you stop
+                    typing, and when you leave the editor. Master Notes and each evidence item keep their own
+                    draft. The draft is encrypted with the case's key and comes back when you next open the
+                    case, with the line <strong>Draft saved ... Not committed.</strong> under the editor.
+                    This is what keeps your text when the app locks or closes unexpectedly.
+                </p>
+                <p>
+                    A draft is not a note. It only becomes one when you click <strong>Commit Note</strong>.
+                    Drafts are not signed, not part of the hash chain, not scanned for IOCs, not in the audit
+                    log, and not included in the PDF or the case export. They are included, encrypted, in
+                    backups. Committing removes the draft; <strong>Discard draft</strong> removes it without
+                    committing.
                 </p>
                 <h3>Note Levels</h3>
                 <p>
@@ -173,6 +204,11 @@ const helpSections: HelpSection[] = [
                     Every status change generates an automatic chain of custody entry with a timestamp and
                     the authenticated user. Manual custody entries can also be added at any time from the
                     evidence item detail view.
+                </p>
+                <p>
+                    Custody entries are ordinary database records. They are not part of the signed hash chain,
+                    so a change made directly in the database file would not be detected. Record a custody
+                    event that must be defensible in a committed note as well.
                 </p>
                 <h3>Location Tracking</h3>
                 <p>
@@ -599,8 +635,10 @@ const helpSections: HelpSection[] = [
                 </p>
                 <p><code>dfnotes-go_backup_20250315T143000Z.db</code></p>
                 <p>
-                    The data inside is already encrypted at the application layer -- no additional
-                    archive password is required for the backup files themselves.
+                    A backup is protected exactly as the database is. Note text, note images and drafts
+                    inside it are encrypted. Case names, evidence details and custody log, timeline, case
+                    facts, tasks, indicators, tags and the audit log are not, and can be read by anyone who
+                    has the file. Keep backups on an encrypted disk.
                 </p>
                 <h3>Manual Backup</h3>
                 <p>
@@ -775,6 +813,56 @@ const helpSections: HelpSection[] = [
         ),
     },
     {
+        title: 'What Is Protected',
+        content: (
+            <div className="help-text">
+                <h3>Encrypted in the Database</h3>
+                <p>
+                    The text of every committed note, every image attached to a note and every note draft
+                    (AES-256-GCM with the case's key), your signing key, and your two-factor secret.
+                </p>
+                <h3>Not Encrypted in the Database</h3>
+                <p>
+                    Case names and numbers, evidence item details and their chain of custody log, timeline
+                    entries, case facts, tasks, indicators (including values picked out of notes, such as IP
+                    addresses and domains), tags and the audit log.
+                </p>
+                <p>
+                    A backup is a copy of the database, so the same split applies to it. Anyone who can read
+                    the database file or a backup can read this second list without any password. Keep the
+                    database and its backups on an encrypted disk (BitLocker, FileVault, LUKS).
+                </p>
+                <h3>Tamper-Evident</h3>
+                <p>
+                    The tamper-evident chain covers committed note blocks only. Chain of custody entries,
+                    evidence item details (including the acquisition hash), timeline entries, case facts,
+                    tasks, indicators and the audit log are ordinary database records. They are not hashed,
+                    signed or chained, and a change made directly in the database file would not be detected.
+                    Record anything that must be defensible in a committed note.
+                </p>
+                <h3>Two-Factor</h3>
+                <p>
+                    Two-factor protects logging in through the app. It does not add protection to a copied
+                    database file: the note encryption depends on your password alone. Recovery codes let you
+                    log in without your authenticator; store them as carefully as the password.
+                </p>
+                <h3>Lock</h3>
+                <p>
+                    Locking the app protects an unattended screen. It wipes the keys the app holds, and the
+                    app then refuses work until you log in. It cannot promise that no trace of a key or of
+                    displayed text remains in the computer's memory until the app is quit, and it is not a
+                    defense against someone who can read the app's memory.
+                </p>
+                <h3>Drafts</h3>
+                <p>
+                    Drafts are stored encrypted, and a replaced or deleted draft is overwritten in the
+                    database file. Earlier versions of a draft can still remain, encrypted, in disk space
+                    the filesystem has freed.
+                </p>
+            </div>
+        ),
+    },
+    {
         title: 'Settings',
         content: (
             <div className="help-text">
@@ -804,6 +892,12 @@ const helpSections: HelpSection[] = [
                     stays in the editor, and committing again works once the other program is
                     closed. If the database is open elsewhere when dfnotes-go starts, it may show an
                     error and exit; close the other program and start it again.
+                </p>
+                <h3>Security</h3>
+                <p>
+                    <strong>Lock after idle</strong> sets how many minutes without keyboard or mouse input
+                    pass before the app locks itself. The default is 15. Set it to 0 to never lock on idle.
+                    See Getting Started &gt; Locking the App.
                 </p>
                 <h3>Config File Location</h3>
                 <ul>

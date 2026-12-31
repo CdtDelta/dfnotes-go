@@ -12,6 +12,10 @@ interface AuthContextType {
     setAuthenticated: (user: services.LoginResponse) => void;
     setSetupComplete: (user: services.LoginResponse) => void;
     resetToLogin: () => Promise<void>;
+    /** Why the login page is showing after a lock: 'manual', 'idle' or ''. */
+    lockReason: string;
+    /** The backend has locked the session: drop the user and show the login page. */
+    sessionLocked: (reason: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -21,6 +25,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const [user, setUser] = useState<services.LoginResponse | null>(null);
     const [loginScreenInfo, setLoginScreenInfo] = useState<services.LoginScreenInfo | null>(null);
     const [missingPath, setMissingPath] = useState('');
+    const [lockReason, setLockReason] = useState('');
 
     const fetchLoginInfo = async () => {
         try {
@@ -53,6 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }, []);
 
     const setAuthenticated = (loginUser: services.LoginResponse) => {
+        setLockReason('');
         setUser(loginUser);
         setAppState('authenticated');
     };
@@ -69,8 +75,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setAppState('login');
     };
 
+    const sessionLocked = async (reason: string) => {
+        setLockReason(reason);
+        await resetToLogin();
+    };
+
     return (
-        <AuthContext.Provider value={{ appState, user, loginScreenInfo, missingPath, setAuthenticated, setSetupComplete, resetToLogin }}>
+        <AuthContext.Provider value={{ appState, user, loginScreenInfo, missingPath, setAuthenticated, setSetupComplete, resetToLogin, lockReason, sessionLocked }}>
             {children}
         </AuthContext.Provider>
     );

@@ -2,4 +2,4 @@ package version
 
 // AppVersion is the single source of truth for the application version.
 // Update this constant only, on every release.
-const AppVersion = "0.14.4"
+const AppVersion = "0.14.5"

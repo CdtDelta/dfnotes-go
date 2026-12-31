@@ -5,7 +5,7 @@ import ErrorMessage from '../components/ErrorMessage';
 import PasswordInput from '../components/PasswordInput';
 
 export default function LoginPage() {
-    const { loginScreenInfo, setAuthenticated } = useAuth();
+    const { loginScreenInfo, setAuthenticated, lockReason } = useAuth();
     const [password, setPassword] = useState('');
     const [totpCode, setTotpCode] = useState('');
     const [showTOTP, setShowTOTP] = useState(loginScreenInfo?.totp_enabled ?? false);
@@ -62,6 +62,13 @@ export default function LoginPage() {
                     </div>
                 )}
 
+                {lockReason && (
+                    <p className="text-sm text-center text-[var(--text-secondary)] mb-4" data-testid="lock-notice">
+                        {lockReason === 'idle'
+                            ? 'Locked after a period with no input. Log in to continue.'
+                            : 'Locked. Log in to continue.'}
+                    </p>
+                )}
                 <ErrorMessage message={error} onDismiss={() => setError('')} />
 
                 <div className="space-y-4">
