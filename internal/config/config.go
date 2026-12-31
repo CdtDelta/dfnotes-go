@@ -19,7 +19,12 @@ type Config struct {
 	DocReminderEnabled         bool   `json:"doc_reminder_enabled"`
 	DocReminderIntervalMinutes int    `json:"doc_reminder_interval_minutes"`
 	TimelineAllowOffsets       bool   `json:"timeline_allow_offsets"` // false: timeline timestamps must be UTC
+	IdleLockMinutes            int    `json:"idle_lock_minutes"`      // lock the app after this long with no input; 0: never
 }
+
+// DefaultIdleLockMinutes applies to a new installation and to a config file
+// written before the setting existed.
+const DefaultIdleLockMinutes = 15
 
 func DefaultConfig() Config {
 	return Config{
@@ -29,6 +34,7 @@ func DefaultConfig() Config {
 		BackupKeepCount:            10,
 		DocReminderEnabled:         false,
 		DocReminderIntervalMinutes: 30,
+		IdleLockMinutes:            DefaultIdleLockMinutes,
 	}
 }
 

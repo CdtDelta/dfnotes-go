@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { GetCase, UnlockCase, LockCase, ListEvidence, IsDocReminderPaused } from '../../wailsjs/go/main/App';
 import { EventsOn } from '../../wailsjs/runtime/runtime';
+import { flushAllDrafts } from '../hooks/useNoteDraft';
+import ConfirmDialog from '../components/ConfirmDialog';
 import { services } from '../../wailsjs/go/models';
 import ClassificationBadge from '../components/ClassificationBadge';
 import CaseOverviewTab from '../components/CaseOverviewTab';
@@ -65,7 +67,8 @@ export default function CaseDetailPage() {
     useEffect(() => {
         return () => {
             if (pageStateRef.current === 'unlocked' && caseId) {
-                LockCase(caseId).catch(() => {});
+                // Drafts first: a draft cannot be saved to a locked case.
+                void flushAllDrafts().finally(() => LockCase(caseId).catch(() => {}));
             }
             teardownReminder();
         };
@@ -168,6 +171,28 @@ export default function CaseDetailPage() {
         };
     }, [showStickyBar]);
 
+    // What to do once the user has seen that a draft could not be saved and
+    // chose to go on anyway.
+    const [unsavedDraftAction, setUnsavedDraftAction] = useState<'lock' | 'leave' | null>(null);
+
+    // Locking the case or leaving it drops the editor's text. It is saved as
+    // a draft first; if that fails the user is asked before anything is lost.
+    const requestLock = async () => {
+        if (await flushAllDrafts()) {
+            await handleLock();
+        } else {
+            setUnsavedDraftAction('lock');
+        }
+    };
+
+    const requestLeave = async () => {
+        if (pageStateRef.current !== 'unlocked' || await flushAllDrafts()) {
+            navigate('/');
+        } else {
+            setUnsavedDraftAction('leave');
+        }
+    };
+
     const handleLock = async () => {
         if (!caseId) return;
         try {
@@ -226,19 +251,7 @@ export default function CaseDetailPage() {
     useEffect(() => {
         const cleanup = EventsOn('menu:lock-case', () => {
             if (pageState === 'unlocked' && caseId) {
-                LockCase(caseId)
-                    .then(() => {
-                        teardownReminder();
-                        if (isPasswordless) {
-                            navigate('/');
-                            return;
-                        }
-                        setPageState('locked');
-                        setActiveTab('overview');
-                    })
-                    .catch((err: unknown) => {
-                        setError(err instanceof Error ? err.message : String(err));
-                    });
+                void requestLock();
             }
         });
         return cleanup;
@@ -275,7 +288,7 @@ export default function CaseDetailPage() {
     const header = (
                 <div className="mb-6">
                     <button
-                        onClick={() => navigate('/')}
+                        onClick={() => void requestLeave()}
                         className="text-sm text-gray-400 hover:text-gray-200 mb-4 inline-flex items-center gap-1 transition-colors"
                     >
                         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
@@ -295,7 +308,7 @@ export default function CaseDetailPage() {
                             </div>
                             {pageState === 'unlocked' && (
                                 <button
-                                    onClick={handleLock}
+                                    onClick={() => void requestLock()}
                                     className="flex items-center gap-1.5 text-sm text-gray-400 hover:text-red-400 transition-colors"
                                 >
                                     <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
@@ -315,6 +328,25 @@ export default function CaseDetailPage() {
 
     return (
         <>
+        {unsavedDraftAction && (
+            <ConfirmDialog
+                title="Draft not saved"
+                message={`Unsaved note text could not be saved as a draft. If you ${unsavedDraftAction === 'lock' ? 'lock the case' : 'leave the case'} now, text typed since the last draft save is lost.`}
+                confirmLabel={unsavedDraftAction === 'lock' ? 'Lock anyway' : 'Leave anyway'}
+                cancelLabel="Stay"
+                destructive
+                onConfirm={async () => {
+                    const action = unsavedDraftAction;
+                    setUnsavedDraftAction(null);
+                    if (action === 'lock') {
+                        await handleLock();
+                    } else {
+                        navigate('/');
+                    }
+                }}
+                onCancel={() => setUnsavedDraftAction(null)}
+            />
+        )}
         <div className="min-h-screen p-6">
             <div>
                 {showStickyBar ? (
@@ -433,6 +465,9 @@ export default function CaseDetailPage() {
                         {activeTab === 'evidence' && <EvidenceTab caseId={caseData.case_id} onEvidenceChanged={fetchEvidenceItems} />}
                         {activeTab.startsWith('evidence-notes-') && (
                             <EvidenceNotesTab
+                                // One instance per evidence item: a different item's
+                                // editor must share nothing with this one.
+                                key={activeTab}
                                 caseId={caseData.case_id}
                                 evidenceItemId={activeTab.replace('evidence-notes-', '')}
                                 evidenceItems={evidenceItems}
@@ -474,6 +509,7 @@ export default function CaseDetailPage() {
                         )}
                         {activeTab === 'notes' && (
                             <MasterNotesTab
+                                key={caseData.case_id}
                                 caseId={caseData.case_id}
                                 evidenceItems={evidenceItems}
                                 onEvidenceClick={handleEvidenceClick}

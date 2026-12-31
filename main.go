@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"embed"
 
 	"dfnotes-go/internal/version"
@@ -32,6 +33,9 @@ func createMenu(app *App) *menu.Menu {
 	fileMenu.AddSeparator()
 	fileMenu.AddText("Lock Case", keys.CmdOrCtrl("l"), func(_ *menu.CallbackData) {
 		wailsruntime.EventsEmit(app.ctx, "menu:lock-case")
+	})
+	fileMenu.AddText("Lock App", keys.Combo("l", keys.CmdOrCtrlKey, keys.ShiftKey), func(_ *menu.CallbackData) {
+		wailsruntime.EventsEmit(app.ctx, "menu:lock-app")
 	})
 	fileMenu.AddSeparator()
 	fileMenu.AddText("Quit", keys.CmdOrCtrl("q"), func(_ *menu.CallbackData) {
@@ -73,6 +77,7 @@ func main() {
 		Menu:             createMenu(app),
 		OnStartup:        app.startup,
 		OnShutdown:       app.shutdown,
+		OnBeforeClose:    func(_ context.Context) bool { return app.beforeClose() },
 		Bind: []interface{}{
 			app,
 		},
