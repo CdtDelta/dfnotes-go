@@ -184,14 +184,14 @@ export default function EvidenceDetailView({ item, onBack, onUpdated }: Evidence
         try {
             await TagEvidence({ evidence_item_id: item.evidence_item_id, tag_id: tagId } as services.TagEvidenceRequest);
             const newTag = { tag_id: tagId, name: '', color: '' };
-            onUpdated({ ...item, tags: [...tags, newTag] });
+            onUpdated({ ...item, tags: [...tags, newTag] } as services.EvidenceResponse);
         } catch { /* ignore */ }
     };
 
     const handleUntag = async (tagId: string) => {
         try {
             await UntagEvidence({ evidence_item_id: item.evidence_item_id, tag_id: tagId } as services.TagEvidenceRequest);
-            onUpdated({ ...item, tags: tags.filter((t) => t.tag_id !== tagId) });
+            onUpdated({ ...item, tags: tags.filter((t) => t.tag_id !== tagId) } as services.EvidenceResponse);
         } catch { /* ignore */ }
     };
 
