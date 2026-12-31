@@ -1,7 +1,7 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
     ListTasks, CreateTask, UpdateTaskStatus, UpdateTask, DeleteTask,
-    LinkNoteToTask, UnlinkNoteFromTask, GetLinkedTasks,
+    LinkNoteToTask, UnlinkNoteFromTask,
     LoadTemplates, ApplyTemplate, GetTemplatePlaceholders, ListNotes, ListEvidenceNotes,
 } from '../../wailsjs/go/main/App';
 import { models, config, services } from '../../wailsjs/go/models';
@@ -42,10 +42,6 @@ function statusBadgeClass(status: string): string {
         case 'not_applicable': return 'bg-gray-800 text-gray-500 border border-gray-700';
         default: return 'bg-gray-700 text-gray-400';
     }
-}
-
-function statusLabel(status: string): string {
-    return STATUS_OPTIONS.find((o) => o.value === status)?.label ?? status;
 }
 
 function evidenceLabel(evidenceItemId: string, evidenceItems: services.EvidenceResponse[]): string {
@@ -104,10 +100,6 @@ export default function TaskListTab({ caseId, evidenceItems, onNavigate }: TaskL
     const [placeholderLoadFailed, setPlaceholderLoadFailed] = useState(false);
     const [templateError, setTemplateError] = useState('');
 
-    // Highlight
-    const [highlightedTaskId, setHighlightedTaskId] = useState('');
-    const highlightRef = useRef<NodeJS.Timeout | null>(null);
-
     const sortedEvidenceItems = [...evidenceItems].sort((a, b) => a.created_at.localeCompare(b.created_at));
 
     const fetchTasks = useCallback(() => {
@@ -152,7 +144,7 @@ export default function TaskListTab({ caseId, evidenceItems, onNavigate }: TaskL
             await UpdateTaskStatus(taskId, status);
             fetchTasks();
             if (detailTask?.task_id === taskId) {
-                setDetailTask((prev) => prev ? { ...prev, status: status as models.Task['status'] } : null);
+                setDetailTask((prev) => prev ? { ...prev, status: status as models.Task['status'] } as models.Task : null);
             }
         } catch (err: unknown) {
             setError(String(err));
@@ -172,7 +164,7 @@ export default function TaskListTab({ caseId, evidenceItems, onNavigate }: TaskL
                 title: editTitle.trim(),
                 description: editDescription.trim(),
                 evidence_item_id: editEvidenceId || null,
-            } : null);
+            } as models.Task : null);
         } catch (err: unknown) {
             setDetailError(String(err));
         } finally {
@@ -205,7 +197,7 @@ export default function TaskListTab({ caseId, evidenceItems, onNavigate }: TaskL
             if (detailTask?.task_id === taskId) {
                 const updated = tasks.find((t) => t.task_id === taskId);
                 if (updated) {
-                    setDetailTask({ ...updated, linked_blocks: updated.linked_blocks.filter((b) => b.block_id !== blockId) });
+                    setDetailTask({ ...updated, linked_blocks: updated.linked_blocks.filter((b) => b.block_id !== blockId) } as models.Task);
                 }
             }
         } catch (err: unknown) {
@@ -308,12 +300,6 @@ export default function TaskListTab({ caseId, evidenceItems, onNavigate }: TaskL
         } finally {
             setApplying(false);
         }
-    };
-
-    const highlightRow = (taskId: string) => {
-        if (highlightRef.current) clearTimeout(highlightRef.current);
-        setHighlightedTaskId(taskId);
-        highlightRef.current = setTimeout(() => setHighlightedTaskId(''), 1500);
     };
 
     const selectedTemplateObj = templates.find((t) => t.name === selectedTemplate);
@@ -497,7 +483,7 @@ export default function TaskListTab({ caseId, evidenceItems, onNavigate }: TaskL
                                             <tr
                                                 key={task.task_id}
                                                 id={task.task_id}
-                                                className={`jump-target hover:bg-gray-800 ${highlightedTaskId === task.task_id ? 'block-target' : ''}`}
+                                                className="jump-target hover:bg-gray-800"
                                             >
                                                 <td className="py-2 pr-3 align-middle">
                                                     <select
