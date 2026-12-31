@@ -268,7 +268,7 @@ export default function NoteEditor({ caseId, content, onChange, evidenceItems, o
                     <button
                         onClick={() => setPreviewMode(false)}
                         className={`px-3 py-1 text-xs rounded transition-colors ${
-                            !previewMode ? 'bg-gray-600 text-gray-100' : 'text-gray-400 hover:text-gray-200'
+                            !previewMode ? 'bg-gray-700 text-gray-100 ring-1 ring-gray-600' : 'text-gray-400 hover:text-gray-200'
                         }`}
                     >
                         Edit
@@ -276,7 +276,7 @@ export default function NoteEditor({ caseId, content, onChange, evidenceItems, o
                     <button
                         onClick={() => setPreviewMode(true)}
                         className={`px-3 py-1 text-xs rounded transition-colors ${
-                            previewMode ? 'bg-gray-600 text-gray-100' : 'text-gray-400 hover:text-gray-200'
+                            previewMode ? 'bg-gray-700 text-gray-100 ring-1 ring-gray-600' : 'text-gray-400 hover:text-gray-200'
                         }`}
                     >
                         Preview

@@ -56,7 +56,11 @@ export function evidenceLabel(item: services.EvidenceResponse): string {
 }
 
 export function ambiguousNote(items: services.EvidenceResponse[]): string {
-    const numbers = items.map((e) => e.item_number).join(', ');
+    // Sorted so the note reads the same whatever order the list arrived in.
+    const numbers = items
+        .map((e) => e.item_number)
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+        .join(', ');
     return `Matches more than one evidence item (${numbers}). Use the item number to link one.`;
 }
 

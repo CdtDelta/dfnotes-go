@@ -134,6 +134,8 @@ const helpSections: HelpSection[] = [
                         export prints links the same way. Evidence links such as <code>[[E001]]</code> are
                         the only links you can click.</li>
                     <li>Only attached images display. Images referenced by a web address do not load.</li>
+                    <li>The app window does not accept drag and drop. Selected text cannot be dragged to a
+                        new place in the editor; use cut and paste to move it.</li>
                 </ul>
                 <h3>Commit Workflow</h3>
                 <p>
@@ -302,6 +304,18 @@ const helpSections: HelpSection[] = [
                         indistinguishable from non-IOC content. To review or restore false positive IOCs,
                         open the IOC Summary tab and enable <strong>Show False Positives</strong>.</li>
                 </ul>
+                <h3>URLs and Surrounding Punctuation</h3>
+                <p>
+                    A detected URL stops before punctuation that belongs to the sentence or the Markdown
+                    around it: a closing bracket of a link, a full stop, a comma, emphasis marks. Brackets
+                    that are part of the address are kept. If a URL really ends in one of those characters,
+                    select the exact text and mark it by hand. Notes committed in v0.14.6 or earlier may
+                    have stored a URL with a trailing bracket or full stop. Those values are not changed
+                    automatically: set the old one to false positive and mark the correct text by hand. A
+                    corrected value is a new indicator and starts as detected, even if you had confirmed
+                    the old one, so confirm it again. The same applies when a later note brings in the
+                    clean form of a URL that an older note stored with the extra character.
+                </p>
                 <h3>Reviewing IOCs</h3>
                 <p>
                     Right-click any highlighted value in a committed block to open the context menu.
