@@ -3,6 +3,7 @@ package export
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -355,7 +356,8 @@ func ExportCase(
 	archivePath := req.ArchivePath
 
 	if err := create7z(archivePath, tmpDir, req.ArchivePassword); err != nil {
-		os.Remove(archivePath)
+		// Nothing to clean up at archivePath: create7z only puts a finished
+		// archive there, and anything already at that path is left alone.
 		return "", err
 	}
 
@@ -365,9 +367,14 @@ func ExportCase(
 
 func create7z(archivePath, srcDir, password string) error {
 	// 7z "a" adds to an archive that already exists, so a file the user chose
-	// to overwrite would keep its old contents alongside the new ones.
-	if err := os.Remove(archivePath); err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("replace existing archive: %w", err)
+	// to overwrite would keep its old contents alongside the new ones. The new
+	// archive is therefore built under a temporary name in the same folder and
+	// renamed over the destination only once 7z has succeeded. An existing
+	// archive is never removed first: if 7z fails or is not installed, it is
+	// still there.
+	tmpPath, err := partialArchivePath(archivePath)
+	if err != nil {
+		return err
 	}
 
 	// Run 7z with srcDir as the working directory so that "." refers to its
@@ -375,11 +382,34 @@ func create7z(archivePath, srcDir, password string) error {
 	// -mhe=on encrypts file headers too.
 	// -mx=0 stores without compression (fast; forensic archives are unambiguous).
 	// How the password reaches 7z is platform specific, see sevenzip_*.go.
-	out, err := run7z(srcDir, password, "-mhe=on", "-mx=0", "-t7z", archivePath, ".")
+	out, err := run7z(srcDir, password, "-mhe=on", "-mx=0", "-t7z", tmpPath, ".")
 	if err != nil {
+		os.Remove(tmpPath)
 		return fmt.Errorf("7z failed: %w -- %s", err, out)
 	}
+	if err := os.Rename(tmpPath, archivePath); err != nil {
+		os.Remove(tmpPath)
+		return fmt.Errorf("move finished archive into place: %w", err)
+	}
 	return nil
+}
+
+// partialArchivePath returns an unused name next to archivePath for the
+// archive while it is being written. It ends in .7z so 7z does not append an
+// extension of its own. The file is not created.
+func partialArchivePath(archivePath string) (string, error) {
+	dir, base := filepath.Split(archivePath)
+	suffix := make([]byte, 6)
+	for i := 0; i < 10; i++ {
+		if _, err := rand.Read(suffix); err != nil {
+			return "", fmt.Errorf("name temporary archive: %w", err)
+		}
+		candidate := filepath.Join(dir, fmt.Sprintf(".%s.%x.partial.7z", base, suffix))
+		if _, err := os.Lstat(candidate); os.IsNotExist(err) {
+			return candidate, nil
+		}
+	}
+	return "", fmt.Errorf("name temporary archive: no unused name next to %s", archivePath)
 }
 
 func formatBlockFile(block services.NoteBlockResponse, evidenceItemID string, seq int) string {

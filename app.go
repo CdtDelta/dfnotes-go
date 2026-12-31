@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"mime"
@@ -39,10 +40,13 @@ type DocReminderSettings struct {
 }
 
 type App struct {
-	ctx             context.Context
-	cfg             *config.Config
-	db              *database.DB
-	dbMissing       bool // cfg.DatabasePath set but file absent
+	ctx       context.Context
+	cfg       *config.Config
+	db        *database.DB
+	dbMissing bool // cfg.DatabasePath set but file absent
+	// dbStartupError is set when the configured database exists but could not
+	// be opened at startup. CheckFirstLaunch shows it and exits.
+	dbStartupError  string
 	session         *services.Session
 	identityService *services.IdentityService
 	caseService     *services.CaseService
@@ -89,8 +93,23 @@ func (a *App) startup(ctx context.Context) {
 	}
 
 	if err := a.openDatabase(cfg.DatabasePath); err != nil {
-		log.Fatalf("failed to open database at %s: %v", cfg.DatabasePath, err)
+		// Do not exit here: no window exists yet, so the user would see the
+		// app fail to start with no reason given. The frontend's first call,
+		// CheckFirstLaunch, shows the message and then exits.
+		log.Printf("failed to open database at %s: %v", cfg.DatabasePath, err)
+		a.dbStartupError = startupDatabaseMessage(cfg.DatabasePath, err)
 	}
+}
+
+// startupDatabaseMessage is what the user is shown when the database cannot
+// be opened at startup.
+func startupDatabaseMessage(path string, err error) string {
+	if errors.Is(err, database.ErrInUse) {
+		return "Another program has the database open:\n" + path +
+			"\n\nClose that program (a SQLite browser, for example), then start dfnotes-go again." +
+			"\n\nNothing in the database was changed."
+	}
+	return "The database could not be opened:\n" + path + "\n\n" + err.Error()
 }
 
 func (a *App) openDatabase(path string) error {
@@ -153,6 +172,17 @@ func (a *App) shutdown(ctx context.Context) {
 // CheckFirstLaunch returns true if the DB is not yet initialized (no path set),
 // or (false, error) if the configured DB file is missing, or false for normal auth flow.
 func (a *App) CheckFirstLaunch() (bool, error) {
+	if a.dbStartupError != "" {
+		// The database exists but is not open. Nothing else in the app can
+		// work, and falling through would offer the setup wizard over a
+		// database that is already there. Say why, then exit.
+		wailsruntime.MessageDialog(a.ctx, wailsruntime.MessageDialogOptions{
+			Type:    wailsruntime.ErrorDialog,
+			Title:   "dfnotes-go cannot open the database",
+			Message: a.dbStartupError,
+		})
+		os.Exit(1)
+	}
 	if a.dbMissing {
 		return false, fmt.Errorf("database file not found at %s -- the file may have been moved or deleted", a.cfg.DatabasePath)
 	}
@@ -273,6 +303,9 @@ func (a *App) snapshotDatabase(dest string) error {
 func (a *App) CommitNote(req services.CommitNoteRequest) (*services.NoteBlockResponse, error) {
 	resp, err := a.noteService.CommitNote(a.ctx, req)
 	if err != nil {
+		if database.IsBusy(err) {
+			return nil, errors.New(noteNotSavedBusyMessage)
+		}
 		return nil, err
 	}
 	// Best-effort IOC detection -- failure does not fail the commit.
@@ -569,6 +602,7 @@ func (a *App) GetDefaultDBPath() string {
 
 // ChooseDBSavePath opens a native save-file dialog filtered to .db files.
 func (a *App) ChooseDBSavePath() (string, error) {
+	defer a.holdDatabaseForDialog()()
 	return wailsruntime.SaveFileDialog(a.ctx, wailsruntime.SaveDialogOptions{
 		Title:           "Choose Database Location",
 		DefaultFilename: "dfnotes.db",
@@ -606,7 +640,7 @@ func (a *App) MoveDatabase(newPath string) error {
 		currentPath = database.DefaultDBPath()
 	}
 
-	// Close before copy: SQLite checkpoints the WAL into the main file on close.
+	// Close before copy, so nothing is mid-write and the file is complete.
 	a.db.Close()
 	a.db = nil
 
@@ -672,6 +706,7 @@ func (a *App) handleExportCaseMenu() {
 // ChooseExportSavePath opens a native save-file dialog for the export archive.
 func (a *App) ChooseExportSavePath(defaultName string) (string, error) {
 	defaultDir := filepath.Dir(a.cfg.DatabasePath)
+	defer a.holdDatabaseForDialog()()
 	return wailsruntime.SaveFileDialog(a.ctx, wailsruntime.SaveDialogOptions{
 		Title:            "Save Export Archive",
 		DefaultDirectory: defaultDir,
@@ -684,6 +719,7 @@ func (a *App) ChooseExportSavePath(defaultName string) (string, error) {
 
 // ChooseDBOpenPath opens a native file picker filtered to .db files.
 func (a *App) ChooseDBOpenPath() (string, error) {
+	defer a.holdDatabaseForDialog()()
 	return wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
 		Title: "Select Database File",
 		Filters: []wailsruntime.FileFilter{
@@ -735,6 +771,7 @@ func (a *App) GetDBPath() string {
 
 // ChooseDirectory opens a native directory picker and returns the selected path.
 func (a *App) ChooseDirectory() (string, error) {
+	defer a.holdDatabaseForDialog()()
 	return wailsruntime.OpenDirectoryDialog(a.ctx, wailsruntime.OpenDialogOptions{
 		Title: "Select Directory",
 	})
@@ -984,12 +1021,14 @@ func (a *App) ApplyTemplate(caseID string, templateName string, evidenceItemID *
 // encrypts it, and saves it as an attachment. Returns the attachment response.
 // Returns nil (no error) if the user cancels the dialog.
 func (a *App) AttachImage(caseID string) (*services.AttachmentResponse, error) {
+	release := a.holdDatabaseForDialog()
 	selectedFile, err := wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
 		Title: "Select Image",
 		Filters: []wailsruntime.FileFilter{
 			{DisplayName: "Images", Pattern: "*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.webp;*.svg"},
 		},
 	})
+	release()
 	if err != nil {
 		return nil, fmt.Errorf("file dialog: %w", err)
 	}
@@ -1019,6 +1058,43 @@ func (a *App) AttachImage(caseID string) (*services.AttachmentResponse, error) {
 }
 
 var reUnsafeFileNameChar = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
+
+// noteNotSavedBusyMessage replaces SQLite's "database is locked" when a commit
+// gives up because another program is using the database. The commit has
+// already waited out the busy timeout by then.
+const noteNotSavedBusyMessage = "The note was not saved: another program is using the database. " +
+	"Your text is still in the editor. Close the other program, then commit again."
+
+// dialogHoldTimeout is how long a file dialog waits for the database to go
+// idle before it opens anyway.
+const dialogHoldTimeout = 5 * time.Second
+
+// holdDatabaseForDialog keeps the database idle while a native file dialog is
+// open and returns the function that lets it go again. Every native file or
+// directory dialog must be wrapped with it.
+//
+// A file dialog can open and close files in the folder it shows, from inside
+// this process. On Linux and macOS that drops the locks SQLite holds on the
+// database file (see database.Hold), so nothing may read or write the database
+// while a dialog is up. Message dialogs do not browse files and need no hold.
+//
+// The caller must not touch the database between this call and the release.
+// If the database is busy for longer than dialogHoldTimeout the dialog opens
+// without the hold, so the interface never hangs on it.
+func (a *App) holdDatabaseForDialog() func() {
+	db := a.db
+	if db == nil {
+		return func() {}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), dialogHoldTimeout)
+	defer cancel()
+	release, err := db.Hold(ctx)
+	if err != nil {
+		log.Printf("file dialog opened without holding the database: %v", err)
+		return func() {}
+	}
+	return release
+}
 
 // safeFileName makes a suggested file name safe to hand to a save dialog or
 // join onto a directory. Case numbers are free text and often contain slashes
@@ -1146,6 +1222,7 @@ func (a *App) runExportCasePDF() {
 	defaultName := safeFileName(caseData.CaseNumber + "_case_export.pdf")
 	defaultDir := filepath.Dir(a.cfg.DatabasePath)
 
+	release := a.holdDatabaseForDialog()
 	destPath, err := wailsruntime.SaveFileDialog(ctx, wailsruntime.SaveDialogOptions{
 		Title:            "Save PDF Export",
 		DefaultDirectory: defaultDir,
@@ -1154,6 +1231,7 @@ func (a *App) runExportCasePDF() {
 			{DisplayName: "PDF Document", Pattern: "*.pdf"},
 		},
 	})
+	release()
 	if err != nil || destPath == "" {
 		return
 	}

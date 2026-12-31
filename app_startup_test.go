@@ -1,0 +1,27 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+
+	"dfnotes-go/internal/database"
+)
+
+func TestStartupDatabaseMessage(t *testing.T) {
+	inUse := startupDatabaseMessage("/cases/dfnotes.db", fmt.Errorf("%w: switching: database is locked", database.ErrInUse))
+	for _, want := range []string{"Another program has the database open", "/cases/dfnotes.db", "start dfnotes-go again"} {
+		if !strings.Contains(inUse, want) {
+			t.Errorf("in-use message is missing %q:\n%s", want, inUse)
+		}
+	}
+	if strings.Contains(inUse, "database is locked") {
+		t.Errorf("in-use message shows the raw SQLite error:\n%s", inUse)
+	}
+
+	other := startupDatabaseMessage("/cases/dfnotes.db", errors.New("migrate: boom"))
+	if !strings.Contains(other, "migrate: boom") || !strings.Contains(other, "/cases/dfnotes.db") {
+		t.Errorf("other failures must show the path and the reason:\n%s", other)
+	}
+}

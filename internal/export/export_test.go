@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -320,4 +321,58 @@ func TestRun7zRejectsLineBreakInPassword(t *testing.T) {
 	if _, err := run7z(t.TempDir(), "two\nlines", "-t7z", "x.7z", "."); err == nil {
 		t.Fatal("a password with a line break must be rejected")
 	}
+}
+
+// An export that fails must leave an archive already at the destination
+// untouched, and must not leave its own half-written file behind.
+func TestCreate7zFailureKeepsExistingArchive(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses a shell script as a stand-in for 7z")
+	}
+	dir := t.TempDir()
+	archive := filepath.Join(dir, "case.7z")
+	if err := os.WriteFile(archive, []byte("previous export"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Join(dir, "src")
+	if err := os.MkdirAll(src, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	check := func(t *testing.T) {
+		t.Helper()
+		if err := create7z(archive, src, "pw"); err == nil {
+			t.Fatal("create7z succeeded, expected a failure")
+		}
+		got, err := os.ReadFile(archive)
+		if err != nil || string(got) != "previous export" {
+			t.Fatalf("existing archive was not preserved: %q, err=%v", got, err)
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range entries {
+			if e.Name() != "case.7z" && e.Name() != "src" {
+				t.Errorf("leftover file after failed export: %s", e.Name())
+			}
+		}
+	}
+
+	t.Run("7z not installed", func(t *testing.T) {
+		t.Setenv("PATH", t.TempDir())
+		check(t)
+	})
+
+	t.Run("7z fails part way", func(t *testing.T) {
+		// A stand-in 7z that writes part of the archive, then fails. The
+		// archive path is the second to last argument.
+		bin := t.TempDir()
+		script := "#!/bin/sh\nfor a; do prev=$last; last=$a; done\necho partial > \"$prev\"\nexit 2\n"
+		if err := os.WriteFile(filepath.Join(bin, "7z"), []byte(script), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", bin)
+		check(t)
+	})
 }

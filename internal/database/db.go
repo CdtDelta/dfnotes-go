@@ -1,16 +1,20 @@
 package database
 
 import (
+	"context"
 	"database/sql"
+	"database/sql/driver"
 	"embed"
+	"errors"
 	"fmt"
 	"log"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
 )
 
 //go:embed migrations/*.sql
@@ -56,19 +60,123 @@ func openConn(path string) (*DB, error) {
 
 	sqlDB.SetMaxOpenConns(1)
 
-	pragmas := []string{
-		"PRAGMA journal_mode=WAL",
-		"PRAGMA foreign_keys=ON",
-		"PRAGMA busy_timeout=5000",
-	}
-	for _, p := range pragmas {
-		if _, err := sqlDB.Exec(p); err != nil {
-			sqlDB.Close()
-			return nil, fmt.Errorf("pragma %q: %w", p, err)
-		}
+	if err := useRollbackJournal(sqlDB); err != nil {
+		sqlDB.Close()
+		return nil, err
 	}
 
 	return &DB{sqlDB}, nil
+}
+
+// connectionPragmas are applied to every connection the driver opens, through
+// the connection hook registered in init. They are per-connection settings, so
+// a one-time Exec would be lost whenever the pool replaces its connection,
+// which Hold does on purpose.
+var connectionPragmas = []string{
+	"PRAGMA busy_timeout=5000",
+	"PRAGMA foreign_keys=ON",
+	"PRAGMA synchronous=FULL",
+}
+
+func init() {
+	sqlite.RegisterConnectionHook(func(conn sqlite.ExecQuerierContext, _ string) error {
+		for _, p := range connectionPragmas {
+			if _, err := conn.ExecContext(context.Background(), p, nil); err != nil {
+				return fmt.Errorf("pragma %q: %w", p, err)
+			}
+		}
+		return nil
+	})
+}
+
+// useRollbackJournal puts the database in SQLite's rollback journal mode
+// (journal_mode=DELETE) and fails if that does not take effect.
+//
+// The database deliberately does not use WAL mode. In WAL mode commits sit in
+// a long-lived -wal file, and the lock that tells other programs the database
+// is in use is held for the life of the connection. On Linux and macOS those
+// locks belong to the whole process and are dropped whenever any code in the
+// process closes any handle on the file, for example a native file dialog
+// showing the database folder. Another program that then opens and closes the
+// database deletes the -wal file, and every later commit is written to a file
+// that no longer has a name and is lost unless the app exits cleanly.
+//
+// With the rollback journal a commit is in the main database file, synced,
+// before it returns, and locks are taken per transaction rather than held, so
+// there is no side file to delete and no standing lock to lose.
+//
+// The mode is stored in the database file. A database last opened by v0.14.2
+// or earlier is in WAL mode; the switch checkpoints its -wal file and removes
+// it. It cannot happen while another program has the database open, and in
+// that case the open fails rather than carry on in WAL mode.
+//
+// SQLite reports that in one of two ways: the PRAGMA fails with SQLITE_BUSY,
+// or it succeeds and returns the mode the database is still in. Both come
+// back as ErrInUse.
+func useRollbackJournal(sqlDB *sql.DB) error {
+	var mode string
+	if err := sqlDB.QueryRow("PRAGMA journal_mode=DELETE").Scan(&mode); err != nil {
+		if IsBusy(err) {
+			return fmt.Errorf("%w: switching to rollback journal mode: %v", ErrInUse, err)
+		}
+		return fmt.Errorf("set rollback journal mode: %w", err)
+	}
+	if !strings.EqualFold(mode, "delete") {
+		return fmt.Errorf("%w: it is still in %q journal mode", ErrInUse, mode)
+	}
+	return nil
+}
+
+// ErrInUse means the database could not be opened safely because another
+// program has it open.
+var ErrInUse = errors.New("another program has the database open")
+
+// SQLite primary result codes for "another connection is in the way".
+const (
+	sqliteBusy   = 5
+	sqliteLocked = 6
+)
+
+// IsBusy reports whether err is SQLite saying the database is locked by
+// another connection, in this program or another one. A write gets this after
+// waiting out the busy timeout while someone else is still reading or writing.
+func IsBusy(err error) bool {
+	var se *sqlite.Error
+	if !errors.As(err, &se) {
+		return false
+	}
+	// The low byte is the primary code; the rest is the extended code.
+	code := se.Code() & 0xff
+	return code == sqliteBusy || code == sqliteLocked
+}
+
+// Hold takes the database's only connection and keeps it idle until release
+// is called, so no read or write can run in between; other callers wait.
+// release then discards that connection, and the next use opens a fresh one.
+//
+// Call it around anything that may open and close the database file from
+// inside this process without SQLite knowing, which on Linux and macOS drops
+// the process's locks on the file (see useRollbackJournal). Native file
+// dialogs are the known case. An idle connection in rollback journal mode
+// holds no locks, so there is nothing to lose while it is held.
+//
+// The caller must not use the database until it has called release. If the
+// connection cannot be obtained before ctx ends (something else is using it),
+// Hold returns an error and holds nothing.
+func (db *DB) Hold(ctx context.Context) (release func(), err error) {
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("hold database connection: %w", err)
+	}
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			// driver.ErrBadConn tells the pool to close this connection
+			// instead of reusing it.
+			_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+			_ = conn.Close()
+		})
+	}, nil
 }
 
 // migrate applies every pending migration.
@@ -177,9 +285,9 @@ func (db *DB) snapshot(path string, from, to int) (string, error) {
 
 // SnapshotTo writes a complete, consistent copy of the open database to dest
 // with VACUUM INTO, then checks the copy. This is the only safe way to copy
-// the database while it is open: in WAL mode recent commits live in the -wal
-// file until a checkpoint, so a plain copy of the main file can silently miss
-// them. dest must not exist yet. The copy is left in place if the check fails
+// the database while it is open: a plain file copy can catch a write half
+// done, and for a database still in WAL mode (see useRollbackJournal) it
+// silently misses commits that are in the -wal file. dest must not exist yet. The copy is left in place if the check fails
 // so the caller decides what to do with it.
 func (db *DB) SnapshotTo(dest string) error {
 	// Bound as a parameter so spaces or quotes in the path need no escaping.
