@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"log"
 	"mime"
@@ -28,6 +29,7 @@ import (
 	"dfnotes-go/internal/verify"
 	"dfnotes-go/internal/version"
 
+	"github.com/google/uuid"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
@@ -54,6 +56,7 @@ type App struct {
 	timerService    timer.Service
 	backupScheduler *backup.Scheduler
 	noteBlockRepo   models.NoteBlockRepository
+	auditRepo       models.AuditLogRepository
 }
 
 func NewApp() *App {
@@ -68,6 +71,10 @@ func (a *App) startup(ctx context.Context) {
 		log.Fatalf("failed to load config: %v", err)
 	}
 	a.cfg = cfg
+
+	// An export that was killed mid-run leaves decrypted case data in the
+	// system temp folder.
+	export.CleanStaleTempDirs()
 
 	if cfg.DatabasePath == "" {
 		// First launch: no path configured yet. Wizard calls InitializeDatabase.
@@ -124,6 +131,7 @@ func (a *App) openDatabase(path string) error {
 	a.timelineService = services.NewTimelineService(timelineRepo, a.session, a.timerService, func() bool { return a.cfg.TimelineAllowOffsets })
 	a.taskService = services.NewTaskService(taskRepo, a.noteService, a.session)
 	a.noteBlockRepo = noteBlockRepo
+	a.auditRepo = auditRepo
 	return nil
 }
 
@@ -242,16 +250,23 @@ func (a *App) startBackupScheduler() {
 	if a.backupScheduler != nil {
 		a.backupScheduler.Stop()
 	}
-	dbPath := a.cfg.DatabasePath
-	if dbPath == "" {
-		dbPath = database.DefaultDBPath()
-	}
-	a.backupScheduler = backup.NewScheduler(a.cfg, dbPath, func(err error) {
+	a.backupScheduler = backup.NewScheduler(a.cfg, a.snapshotDatabase, func(err error) {
 		wailsruntime.EventsEmit(a.ctx, "backup:failed", err.Error())
 	})
 	if a.cfg.BackupEnabled {
 		a.backupScheduler.Start()
 	}
+}
+
+// snapshotDatabase writes a checked copy of whichever database is open at the
+// time of the call, so a backup after MoveDatabase or PointDatabase follows
+// the database instead of a path remembered at login.
+func (a *App) snapshotDatabase(dest string) error {
+	db := a.db
+	if db == nil {
+		return fmt.Errorf("no database is open")
+	}
+	return db.SnapshotTo(dest)
 }
 
 // CommitNote creates a new immutable note block in the chain.
@@ -660,7 +675,7 @@ func (a *App) ChooseExportSavePath(defaultName string) (string, error) {
 	return wailsruntime.SaveFileDialog(a.ctx, wailsruntime.SaveDialogOptions{
 		Title:            "Save Export Archive",
 		DefaultDirectory: defaultDir,
-		DefaultFilename:  defaultName,
+		DefaultFilename:  safeFileName(defaultName),
 		Filters: []wailsruntime.FileFilter{
 			{DisplayName: "7z Archive", Pattern: "*.7z"},
 		},
@@ -762,12 +777,12 @@ func (a *App) ExportCase(caseID string, archivePassword string, archivePath stri
 	evidenceService := a.evidenceService
 	noteService := a.noteService
 	noteBlockRepo := a.noteBlockRepo
+	auditRepo := a.auditRepo
 	iocService := a.iocService
 	timelineService := a.timelineService
 	taskService := a.taskService
 	caseFactService := a.caseFactService
 	identityService := a.identityService
-	dbPath := a.cfg.DatabasePath
 
 	go func() {
 		emitErr := func(msg string) {
@@ -838,13 +853,27 @@ func (a *App) ExportCase(caseID string, archivePassword string, archivePath stri
 			return
 		}
 
+		attachments, missingAttachments := collectAttachments(ctx, noteService, caseID, masterBlocks, evidenceItems, evidenceBlockMap)
+
+		auditEntries, err := auditRepo.ListByCase(ctx, caseID)
+		if err != nil {
+			emitErr(fmt.Sprintf("get audit log: %v", err))
+			return
+		}
+		// The repository returns newest first; the export reads oldest first.
+		for i, j := 0, len(auditEntries)-1; i < j; i, j = i+1, j-1 {
+			auditEntries[i], auditEntries[j] = auditEntries[j], auditEntries[i]
+		}
+
 		req := export.ExportRequest{
-			CaseID:          caseID,
-			ArchivePassword: archivePassword,
-			DBPath:          dbPath,
-			ArchivePath:     archivePath,
-			ExaminerName:    user.Name,
-			ExaminerPubKey:  user.PublicKey,
+			CaseID:             caseID,
+			ArchivePassword:    archivePassword,
+			ArchivePath:        archivePath,
+			ExaminerName:       user.Name,
+			ExaminerPubKey:     user.PublicKey,
+			Attachments:        attachments,
+			MissingAttachments: missingAttachments,
+			AuditLog:           auditEntries,
 			Decrypt: func(ct []byte) ([]byte, error) {
 				s, err := noteService.DecryptBlockContent(caseID, ct)
 				return []byte(s), err
@@ -865,6 +894,11 @@ func (a *App) ExportCase(caseID string, archivePassword string, archivePath stri
 			emitErr(err.Error())
 			return
 		}
+
+		recordExport(ctx, auditRepo, caseID, user.UserID, map[string]string{
+			"format": "7z",
+			"file":   filepath.Base(archivePath),
+		})
 
 		wailsruntime.EventsEmit(ctx, "export:complete", map[string]string{"path": archivePath})
 	}()
@@ -984,7 +1018,87 @@ func (a *App) AttachImage(caseID string) (*services.AttachmentResponse, error) {
 	})
 }
 
-var reAttachmentID = regexp.MustCompile(`attachment:([a-f0-9-]{36})`)
+var reUnsafeFileNameChar = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
+
+// safeFileName makes a suggested file name safe to hand to a save dialog or
+// join onto a directory. Case numbers are free text and often contain slashes
+// (IR-2026/014), which would otherwise be read as path separators.
+func safeFileName(name string) string {
+	name = reUnsafeFileNameChar.ReplaceAllString(name, "_")
+	name = strings.TrimLeft(name, ".")
+	if name == "" {
+		return "export"
+	}
+	return name
+}
+
+// collectAttachments loads and decrypts every image the case's notes
+// reference, in order of first appearance (master notes, then each evidence
+// item in list order). A reference that cannot be loaded or decrypted is
+// returned as missing rather than failing the export.
+func collectAttachments(
+	ctx context.Context,
+	noteService *services.NoteService,
+	caseID string,
+	masterBlocks []services.NoteBlockResponse,
+	evidenceItems []services.EvidenceResponse,
+	evidenceBlockMap map[string][]services.NoteBlockResponse,
+) ([]export.Attachment, []export.MissingAttachment) {
+	contents := make([]export.BlockContent, 0, len(masterBlocks))
+	for _, b := range masterBlocks {
+		contents = append(contents, export.BlockContent{BlockID: b.BlockID, Content: b.Content})
+	}
+	for _, item := range evidenceItems {
+		for _, b := range evidenceBlockMap[item.EvidenceItemID] {
+			contents = append(contents, export.BlockContent{BlockID: b.BlockID, Content: b.Content})
+		}
+	}
+
+	var found []export.Attachment
+	var missing []export.MissingAttachment
+	for _, ref := range export.FindAttachmentRefs(contents) {
+		resp, err := noteService.GetAttachment(ctx, caseID, ref.ID)
+		if err != nil {
+			log.Printf("export: get attachment %s: %v", ref.ID, err)
+			missing = append(missing, export.MissingAttachment{ID: ref.ID, ReferencedBy: ref.ReferencedBy, Reason: err.Error()})
+			continue
+		}
+		data, err := base64.StdEncoding.DecodeString(resp.Data)
+		if err != nil {
+			log.Printf("export: decode attachment %s: %v", ref.ID, err)
+			missing = append(missing, export.MissingAttachment{ID: ref.ID, ReferencedBy: ref.ReferencedBy, Reason: "stored data could not be decoded"})
+			continue
+		}
+		found = append(found, export.Attachment{
+			ID:           ref.ID,
+			Filename:     resp.Filename,
+			ContentType:  resp.ContentType,
+			Data:         data,
+			ReferencedBy: ref.ReferencedBy,
+		})
+	}
+	return found, missing
+}
+
+// recordExport writes an EXPORT audit entry after case data has left the app
+// as a 7z archive or a PDF. The export has already succeeded, so a failure to
+// write the entry is logged rather than reported as an export error.
+func recordExport(ctx context.Context, auditRepo models.AuditLogRepository, caseID, userID string, details map[string]string) {
+	raw, _ := json.Marshal(details)
+	cid := caseID
+	if err := auditRepo.Create(ctx, &models.AuditLog{
+		LogID:      uuid.New().String(),
+		CaseID:     &cid,
+		UserID:     userID,
+		Action:     models.AuditActionExport,
+		EntityType: "case",
+		EntityID:   caseID,
+		Details:    raw,
+		CreatedAt:  time.Now().UTC(),
+	}); err != nil {
+		log.Printf("export: write audit entry for case %s: %v", caseID, err)
+	}
+}
 
 // handleExportPDFMenu is called from the native menu callback.
 func (a *App) handleExportPDFMenu() {
@@ -1029,7 +1143,7 @@ func (a *App) runExportCasePDF() {
 		return
 	}
 
-	defaultName := strings.ReplaceAll(caseData.CaseNumber, " ", "_") + "_case_export.pdf"
+	defaultName := safeFileName(caseData.CaseNumber + "_case_export.pdf")
 	defaultDir := filepath.Dir(a.cfg.DatabasePath)
 
 	destPath, err := wailsruntime.SaveFileDialog(ctx, wailsruntime.SaveDialogOptions{
@@ -1104,37 +1218,12 @@ func (a *App) runExportCasePDF() {
 
 	// Pre-fetch all attachment images referenced in note content
 	attachments := make(map[string]*exportpdf.AttachmentInfo)
-	allBlockContents := make([]string, 0, len(masterBlocks))
-	for _, b := range masterBlocks {
-		allBlockContents = append(allBlockContents, b.Content)
-	}
-	for _, blocks := range evidenceBlockMap {
-		for _, b := range blocks {
-			allBlockContents = append(allBlockContents, b.Content)
-		}
-	}
-	for _, content := range allBlockContents {
-		matches := reAttachmentID.FindAllStringSubmatch(content, -1)
-		for _, m := range matches {
-			id := m[1]
-			if _, seen := attachments[id]; seen {
-				continue
-			}
-			resp, err := a.noteService.GetAttachment(ctx, caseID, id)
-			if err != nil {
-				log.Printf("PDF export: get attachment %s: %v", id, err)
-				continue
-			}
-			data, err := base64.StdEncoding.DecodeString(resp.Data)
-			if err != nil {
-				log.Printf("PDF export: decode attachment %s: %v", id, err)
-				continue
-			}
-			attachments[id] = &exportpdf.AttachmentInfo{
-				Data:        data,
-				ContentType: resp.ContentType,
-				Filename:    resp.Filename,
-			}
+	found, _ := collectAttachments(ctx, a.noteService, caseID, masterBlocks, evidenceItems, evidenceBlockMap)
+	for _, att := range found {
+		attachments[att.ID] = &exportpdf.AttachmentInfo{
+			Data:        att.Data,
+			ContentType: att.ContentType,
+			Filename:    att.Filename,
 		}
 	}
 
@@ -1179,6 +1268,12 @@ func (a *App) runExportCasePDF() {
 	if err := os.WriteFile(sidecarPath, []byte(sidecarContent), 0o600); err != nil {
 		log.Printf("PDF export: write sidecar: %v", err)
 	}
+
+	recordExport(ctx, a.auditRepo, caseID, user.UserID, map[string]string{
+		"format": "pdf",
+		"file":   filepath.Base(destPath),
+		"sha256": hex.EncodeToString(sum[:]),
+	})
 
 	wailsruntime.MessageDialog(ctx, wailsruntime.MessageDialogOptions{
 		Type:    wailsruntime.InfoDialog,

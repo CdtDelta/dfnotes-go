@@ -169,11 +169,49 @@ func (db *DB) snapshot(path string, from, to int) (string, error) {
 		stem, from, to, time.Now().UTC().Format("20060102T150405Z"))
 	dest := filepath.Join(filepath.Dir(path), name)
 
-	// Bound as a parameter so spaces or quotes in the path need no escaping.
-	if _, err := db.Exec("VACUUM INTO ?", dest); err != nil {
-		return "", fmt.Errorf("vacuum into %s: %w", dest, err)
+	if err := db.SnapshotTo(dest); err != nil {
+		return "", err
 	}
 	return dest, nil
+}
+
+// SnapshotTo writes a complete, consistent copy of the open database to dest
+// with VACUUM INTO, then checks the copy. This is the only safe way to copy
+// the database while it is open: in WAL mode recent commits live in the -wal
+// file until a checkpoint, so a plain copy of the main file can silently miss
+// them. dest must not exist yet. The copy is left in place if the check fails
+// so the caller decides what to do with it.
+func (db *DB) SnapshotTo(dest string) error {
+	// Bound as a parameter so spaces or quotes in the path need no escaping.
+	if _, err := db.Exec("VACUUM INTO ?", dest); err != nil {
+		return fmt.Errorf("vacuum into %s: %w", dest, err)
+	}
+	if err := os.Chmod(dest, 0o600); err != nil {
+		return fmt.Errorf("set permissions on %s: %w", dest, err)
+	}
+	if err := CheckIntegrity(dest); err != nil {
+		return fmt.Errorf("check %s: %w", dest, err)
+	}
+	return nil
+}
+
+// CheckIntegrity opens the database file at path on its own connection and
+// runs SQLite's integrity check.
+func CheckIntegrity(path string) error {
+	conn, err := sql.Open("sqlite", path)
+	if err != nil {
+		return fmt.Errorf("open: %w", err)
+	}
+	defer conn.Close()
+
+	var result string
+	if err := conn.QueryRow("PRAGMA integrity_check").Scan(&result); err != nil {
+		return fmt.Errorf("integrity check: %w", err)
+	}
+	if result != "ok" {
+		return fmt.Errorf("integrity check failed: %s", result)
+	}
+	return nil
 }
 
 func DefaultDBPath() string {

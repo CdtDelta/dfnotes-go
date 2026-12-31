@@ -1,14 +1,12 @@
 package export
 
 import (
-	"bytes"
 	"context"
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io"
 	"log"
 	"os"
 	"os/exec"
@@ -33,11 +31,18 @@ type ProgressFunc func(stage string, percent int)
 type ExportRequest struct {
 	CaseID          string
 	ArchivePassword string
-	DBPath          string
 	ArchivePath     string // absolute path chosen by the user
 	ExaminerName    string
 	ExaminerPubKey  []byte
 	Decrypt         func([]byte) ([]byte, error) // decrypts a block ciphertext with the active case key
+
+	// Attachments are the decrypted images the case's notes reference, and
+	// MissingAttachments the references that could not be resolved. See
+	// attachments.go.
+	Attachments        []Attachment
+	MissingAttachments []MissingAttachment
+	// AuditLog is the case's audit entries, oldest first.
+	AuditLog []models.AuditLog
 }
 
 type caseMetadata struct {
@@ -147,7 +152,7 @@ func ExportCase(
 
 	progress("preparing export directory", 5)
 
-	tmpDir, err := os.MkdirTemp("", "dfnotes-export-*")
+	tmpDir, err := os.MkdirTemp("", tempDirPattern)
 	if err != nil {
 		return "", fmt.Errorf("create temp dir: %w", err)
 	}
@@ -172,12 +177,10 @@ func ExportCase(
 		return "", err
 	}
 
-	// --- database copy ---
-	progress("copying database", 15)
-	dbDest := filepath.Join(tmpDir, caseData.CaseNumber+".db")
-	if err := copyFile(req.DBPath, dbDest); err != nil {
-		return "", fmt.Errorf("copy database: %w", err)
-	}
+	// The database file is deliberately not part of the archive. It holds
+	// every case, not just this one, so including it would hand the recipient
+	// the other cases' metadata. Everything needed to read and verify this
+	// case is written below as plain files instead.
 
 	// --- master notes ---
 	progress("writing note blocks", 25)
@@ -321,6 +324,18 @@ func ExportCase(
 		return "", err
 	}
 
+	// --- attachments/ ---
+	progress("writing attachments", 72)
+	if err := writeAttachments(tmpDir, req.Attachments, req.MissingAttachments, time.Now()); err != nil {
+		return "", err
+	}
+
+	// --- audit_log.json ---
+	progress("writing audit log", 74)
+	if err := writeJSON(filepath.Join(tmpDir, "audit_log.json"), buildAuditLogExport(req.AuditLog, time.Now())); err != nil {
+		return "", err
+	}
+
 	// --- chain_verification.json ---
 	progress("verifying chain", 75)
 	cv := buildChainVerification(caseData, rawBlocks, ed25519.PublicKey(req.ExaminerPubKey), req.Decrypt)
@@ -349,23 +364,20 @@ func ExportCase(
 }
 
 func create7z(archivePath, srcDir, password string) error {
+	// 7z "a" adds to an archive that already exists, so a file the user chose
+	// to overwrite would keep its old contents alongside the new ones.
+	if err := os.Remove(archivePath); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("replace existing archive: %w", err)
+	}
+
 	// Run 7z with srcDir as the working directory so that "." refers to its
-	// contents — this adds files at the archive root with no srcDir prefix.
+	// contents; this adds files at the archive root with no srcDir prefix.
 	// -mhe=on encrypts file headers too.
 	// -mx=0 stores without compression (fast; forensic archives are unambiguous).
-	cmd := exec.Command("7z", "a",
-		"-p"+password,
-		"-mhe=on",
-		"-mx=0",
-		"-t7z",
-		archivePath,
-		".",
-	)
-	cmd.Dir = srcDir
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("7z failed: %w -- %s", err, stderr.String())
+	// How the password reaches 7z is platform specific, see sevenzip_*.go.
+	out, err := run7z(srcDir, password, "-mhe=on", "-mx=0", "-t7z", archivePath, ".")
+	if err != nil {
+		return fmt.Errorf("7z failed: %w -- %s", err, out)
 	}
 	return nil
 }
@@ -474,15 +486,25 @@ dfnotes-go Version: %s
 
 CONTENTS
 --------
-%s.db              - Encrypted SQLite database. Requires dfnotes-go to decrypt.
 case_metadata.json  - Case metadata in plaintext JSON.
 master_notes/       - Committed note blocks from Master Notes tab (markdown).
 evidence/           - Per-evidence-item metadata and note blocks.
+attachments/        - Images referenced by the notes, one file per attachment, plus
+                      index.json. A note refers to an image as attachment:<id>; the
+                      file is named <id> with an extension, and index.json lists the
+                      original file name, type, size, SHA-256 and the blocks that
+                      reference it. Note files are never rewritten to point at them.
 ioc_summary.json    - Case-wide IOC indicators with status and every occurrence (format_version 2).
 timeline.json       - All timeline entries (timestamps in UTC; timestamp_as_entered holds the original when entered with a UTC offset).
 tasks.json          - All investigation tasks with status and linked block references.
 case_facts.json     - All case facts (format_version 2; source_ioc_id refers to an indicator).
+audit_log.json      - This case's audit log entries, oldest first. Not signed.
 chain_verification.json - Full hash chain data for independent verification.
+
+The dfnotes-go database is not included. It holds every case in the
+installation, not only this one. Everything in this archive is readable without
+dfnotes-go; to reopen the case in the application, use the original database
+or one of its backups.
 
 VERIFICATION
 ------------
@@ -507,7 +529,6 @@ To independently verify the chain integrity:
 		time.Now().UTC().Format(time.RFC3339),
 		examiner,
 		version.AppVersion,
-		caseData.CaseNumber,
 	)
 }
 
@@ -517,21 +538,6 @@ func writeJSON(path string, v any) error {
 		return fmt.Errorf("marshal %s: %w", filepath.Base(path), err)
 	}
 	return os.WriteFile(path, data, 0o600)
-}
-
-func copyFile(src, dst string) error {
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
-	if err != nil {
-		return err
-	}
-	defer out.Close()
-	_, err = io.Copy(out, in)
-	return err
 }
 
 func sanitizeTS(ts string) string {
