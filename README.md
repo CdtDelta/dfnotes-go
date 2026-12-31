@@ -1,6 +1,6 @@
 # dfnotes-go
 
-**Version 0.14.2**
+**Version 0.14.3**
 
 A cross-platform desktop application for recording and managing case notes during digital forensic investigations. Built with Go (Wails v2) and React, dfnotes-go provides a structured, tamper-evident note-taking system with a verifiable chain of custody for all entries.
 
@@ -167,6 +167,7 @@ Beyond integrity, it handles the practical side of forensic case work:
 - Database location is configurable at first launch and changeable at any time in Settings
 - Move: closes connection, copies file, verifies integrity via SHA-256, deletes original, reopens at new path
 - Point: validates schema of an existing database file, switches to it without touching the original
+- Do not open the live database with other tools while dfnotes-go is running; work on a backup or an export instead
 - Config file stored at `~/.config/dfnotes-go/config.json` (Linux), separate from the database
 
 ### Security
@@ -253,6 +254,17 @@ build/bin/dfnotes-go
 ---
 
 ## Changelog
+
+### v0.14.3 (2026-12-31)
+
+**Note Loss Fix and Export Overwrite Fix**
+- Fixed a way saved notes could be lost on Linux, present in v0.14.2 and earlier. After a file dialog had shown the folder holding the database, another program opening the database (a SQLite browser, for example) could remove files the app was still writing to. Notes committed after that point were lost if the app was then killed or crashed; closing the app normally kept them. Chain verification could not show the loss, because the lost notes were the newest in the chain
+- The database no longer uses SQLite's write-ahead log. Every commit is now written and synced to the database file itself before it is confirmed. An existing database is switched the first time this version opens it; no migration, and nothing in it changes. The `-wal` and `-shm` files next to the database go away
+- The database is kept idle while a file dialog is open
+- If another program has the database open the first time this version starts and the switch cannot be made, dfnotes-go does not start (the reason is printed when it is run from a terminal). Close the other program and start it again
+- A 7z export that fails no longer removes an archive already at the destination. The new archive is written under a temporary name and replaces the old one only when it is complete
+- Opening the live database with other tools while dfnotes-go is running is still not recommended. Use a backup or an export instead
+- The signed payload, hashes and chain verification are unchanged
 
 ### v0.14.2 (2026-12-31)
 

@@ -17,9 +17,9 @@ type SnapshotFunc func(dest string) error
 // PerformBackup writes a snapshot of the open database into destDir.
 // The backup file is named dfnotes-go_backup_<ISO8601UTC>.db.
 //
-// The database is never copied as a file here. It is open in WAL mode while
-// the app runs, so the main file alone can be missing every commit since the
-// last checkpoint; the snapshot goes through SQLite instead and includes them.
+// The database is never copied as a file here. It is open while the app runs,
+// and a plain copy can catch a write half done; the snapshot goes through
+// SQLite instead and is always a consistent, complete copy.
 // The snapshot is written to a temp name and renamed once it has passed its
 // integrity check, so a file with the backup name is always a complete backup.
 // Returns the path of the created backup file.

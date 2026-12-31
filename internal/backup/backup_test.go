@@ -41,14 +41,14 @@ func countTags(t *testing.T, path string) int {
 	return n
 }
 
-// The bug this guards against: the database is open in WAL mode, so a plain
-// copy of the main file misses commits that are still in the -wal file. The
-// backup must contain rows written moments before it ran, with the database
-// still open.
-func TestPerformBackupIncludesUncheckpointedWrites(t *testing.T) {
-	db, livePath := openLive(t)
+// A backup must contain rows written moments before it ran, with the
+// database still open. This was first written against WAL mode, where a plain
+// file copy missed commits still in the -wal file; it stays as the guard that
+// a backup is a complete snapshot whatever the journal mode.
+func TestPerformBackupIncludesLatestWrites(t *testing.T) {
+	db, _ := openLive(t)
 
-	for _, name := range []string{"wal-one", "wal-two", "wal-three"} {
+	for _, name := range []string{"one", "two", "three"} {
 		if _, err := db.Exec("INSERT INTO tags (tag_id, name, color) VALUES (?, ?, '#000000')", "tag-"+name, name); err != nil {
 			t.Fatalf("insert tag: %v", err)
 		}
@@ -56,13 +56,6 @@ func TestPerformBackupIncludesUncheckpointedWrites(t *testing.T) {
 	var want int
 	if err := db.QueryRow("SELECT COUNT(*) FROM tags").Scan(&want); err != nil {
 		t.Fatalf("count live tags: %v", err)
-	}
-
-	// Precondition: the rows really are outside the main file. If this ever
-	// fails the test no longer proves anything.
-	wal, err := os.Stat(livePath + "-wal")
-	if err != nil || wal.Size() == 0 {
-		t.Fatalf("expected a non-empty -wal file next to the live database (err=%v)", err)
 	}
 
 	destDir := t.TempDir()

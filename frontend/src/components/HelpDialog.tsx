@@ -796,6 +796,11 @@ const helpSections: HelpSection[] = [
                     or to point the application at a different existing database (the original file is
                     untouched). The case must be locked before changing the database location.
                 </p>
+                <p>
+                    Do not open the live database with other tools, such as a SQLite browser, while
+                    dfnotes-go is running. To look inside a database, use a backup or a copy made
+                    while dfnotes-go is closed.
+                </p>
                 <h3>Config File Location</h3>
                 <ul>
                     <li>Linux: <code>~/.config/dfnotes-go/config.json</code></li>

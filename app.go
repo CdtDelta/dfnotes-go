@@ -569,6 +569,7 @@ func (a *App) GetDefaultDBPath() string {
 
 // ChooseDBSavePath opens a native save-file dialog filtered to .db files.
 func (a *App) ChooseDBSavePath() (string, error) {
+	defer a.holdDatabaseForDialog()()
 	return wailsruntime.SaveFileDialog(a.ctx, wailsruntime.SaveDialogOptions{
 		Title:           "Choose Database Location",
 		DefaultFilename: "dfnotes.db",
@@ -606,7 +607,7 @@ func (a *App) MoveDatabase(newPath string) error {
 		currentPath = database.DefaultDBPath()
 	}
 
-	// Close before copy: SQLite checkpoints the WAL into the main file on close.
+	// Close before copy, so nothing is mid-write and the file is complete.
 	a.db.Close()
 	a.db = nil
 
@@ -672,6 +673,7 @@ func (a *App) handleExportCaseMenu() {
 // ChooseExportSavePath opens a native save-file dialog for the export archive.
 func (a *App) ChooseExportSavePath(defaultName string) (string, error) {
 	defaultDir := filepath.Dir(a.cfg.DatabasePath)
+	defer a.holdDatabaseForDialog()()
 	return wailsruntime.SaveFileDialog(a.ctx, wailsruntime.SaveDialogOptions{
 		Title:            "Save Export Archive",
 		DefaultDirectory: defaultDir,
@@ -684,6 +686,7 @@ func (a *App) ChooseExportSavePath(defaultName string) (string, error) {
 
 // ChooseDBOpenPath opens a native file picker filtered to .db files.
 func (a *App) ChooseDBOpenPath() (string, error) {
+	defer a.holdDatabaseForDialog()()
 	return wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
 		Title: "Select Database File",
 		Filters: []wailsruntime.FileFilter{
@@ -735,6 +738,7 @@ func (a *App) GetDBPath() string {
 
 // ChooseDirectory opens a native directory picker and returns the selected path.
 func (a *App) ChooseDirectory() (string, error) {
+	defer a.holdDatabaseForDialog()()
 	return wailsruntime.OpenDirectoryDialog(a.ctx, wailsruntime.OpenDialogOptions{
 		Title: "Select Directory",
 	})
@@ -984,12 +988,14 @@ func (a *App) ApplyTemplate(caseID string, templateName string, evidenceItemID *
 // encrypts it, and saves it as an attachment. Returns the attachment response.
 // Returns nil (no error) if the user cancels the dialog.
 func (a *App) AttachImage(caseID string) (*services.AttachmentResponse, error) {
+	release := a.holdDatabaseForDialog()
 	selectedFile, err := wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
 		Title: "Select Image",
 		Filters: []wailsruntime.FileFilter{
 			{DisplayName: "Images", Pattern: "*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.webp;*.svg"},
 		},
 	})
+	release()
 	if err != nil {
 		return nil, fmt.Errorf("file dialog: %w", err)
 	}
@@ -1019,6 +1025,37 @@ func (a *App) AttachImage(caseID string) (*services.AttachmentResponse, error) {
 }
 
 var reUnsafeFileNameChar = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
+
+// dialogHoldTimeout is how long a file dialog waits for the database to go
+// idle before it opens anyway.
+const dialogHoldTimeout = 5 * time.Second
+
+// holdDatabaseForDialog keeps the database idle while a native file dialog is
+// open and returns the function that lets it go again. Every native file or
+// directory dialog must be wrapped with it.
+//
+// A file dialog can open and close files in the folder it shows, from inside
+// this process. On Linux and macOS that drops the locks SQLite holds on the
+// database file (see database.Hold), so nothing may read or write the database
+// while a dialog is up. Message dialogs do not browse files and need no hold.
+//
+// The caller must not touch the database between this call and the release.
+// If the database is busy for longer than dialogHoldTimeout the dialog opens
+// without the hold, so the interface never hangs on it.
+func (a *App) holdDatabaseForDialog() func() {
+	db := a.db
+	if db == nil {
+		return func() {}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), dialogHoldTimeout)
+	defer cancel()
+	release, err := db.Hold(ctx)
+	if err != nil {
+		log.Printf("file dialog opened without holding the database: %v", err)
+		return func() {}
+	}
+	return release
+}
 
 // safeFileName makes a suggested file name safe to hand to a save dialog or
 // join onto a directory. Case numbers are free text and often contain slashes
@@ -1146,6 +1183,7 @@ func (a *App) runExportCasePDF() {
 	defaultName := safeFileName(caseData.CaseNumber + "_case_export.pdf")
 	defaultDir := filepath.Dir(a.cfg.DatabasePath)
 
+	release := a.holdDatabaseForDialog()
 	destPath, err := wailsruntime.SaveFileDialog(ctx, wailsruntime.SaveDialogOptions{
 		Title:            "Save PDF Export",
 		DefaultDirectory: defaultDir,
@@ -1154,6 +1192,7 @@ func (a *App) runExportCasePDF() {
 			{DisplayName: "PDF Document", Pattern: "*.pdf"},
 		},
 	})
+	release()
 	if err != nil || destPath == "" {
 		return
 	}
