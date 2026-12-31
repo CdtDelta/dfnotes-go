@@ -68,7 +68,7 @@ func (s *CaseFactService) CreateFact(ctx context.Context, userID string, req mod
 
 	caseID := req.CaseID
 	details, _ := json.Marshal(map[string]string{"fact_id": fact.FactID, "type": fact.Type, "label": fact.Label})
-	s.auditRepo.Create(ctx, &models.AuditLog{
+	recordAudit(ctx, s.auditRepo, &models.AuditLog{
 		LogID:      uuid.New().String(),
 		CaseID:     &caseID,
 		UserID:     userID,
@@ -123,7 +123,7 @@ func (s *CaseFactService) UpdateFact(ctx context.Context, factID string, req mod
 	caseID := fact.CaseID
 	userID := s.session.User().UserID
 	details, _ := json.Marshal(map[string]string{"fact_id": factID, "type": fact.Type})
-	s.auditRepo.Create(ctx, &models.AuditLog{
+	recordAudit(ctx, s.auditRepo, &models.AuditLog{
 		LogID:      uuid.New().String(),
 		CaseID:     &caseID,
 		UserID:     userID,
@@ -154,7 +154,7 @@ func (s *CaseFactService) DeleteFact(ctx context.Context, factID string) error {
 	caseID := fact.CaseID
 	userID := s.session.User().UserID
 	details, _ := json.Marshal(map[string]string{"fact_id": factID, "type": fact.Type, "label": fact.Label})
-	s.auditRepo.Create(ctx, &models.AuditLog{
+	recordAudit(ctx, s.auditRepo, &models.AuditLog{
 		LogID:      uuid.New().String(),
 		CaseID:     &caseID,
 		UserID:     userID,

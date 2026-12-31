@@ -138,7 +138,7 @@ func (s *EvidenceService) AddEvidence(ctx context.Context, req AddEvidenceReques
 		"case_id":     req.CaseID,
 		"name":        req.Name,
 	})
-	s.auditRepo.Create(ctx, &models.AuditLog{
+	recordAudit(ctx, s.auditRepo, &models.AuditLog{
 		LogID:      uuid.New().String(),
 		CaseID:     &req.CaseID,
 		UserID:     user.UserID,
@@ -223,7 +223,7 @@ func (s *EvidenceService) UpdateEvidenceStatus(ctx context.Context, req UpdateEv
 		"evidence_id": item.EvidenceItemID,
 		"new_status":  req.Status,
 	})
-	s.auditRepo.Create(ctx, &models.AuditLog{
+	recordAudit(ctx, s.auditRepo, &models.AuditLog{
 		LogID:      uuid.New().String(),
 		CaseID:     &item.CaseID,
 		UserID:     user.UserID,
@@ -272,7 +272,7 @@ func (s *EvidenceService) AddCustodyEntry(ctx context.Context, req AddCustodyEnt
 		"evidence_id":  item.EvidenceItemID,
 		"entry_action": req.Action,
 	})
-	s.auditRepo.Create(ctx, &models.AuditLog{
+	recordAudit(ctx, s.auditRepo, &models.AuditLog{
 		LogID:      uuid.New().String(),
 		CaseID:     &item.CaseID,
 		UserID:     user.UserID,

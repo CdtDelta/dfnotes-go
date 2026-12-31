@@ -151,7 +151,9 @@ func TestExportArchiveHoldsOnlyThisCase(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create second case: %v", err)
 	}
-	if _, err := a.AddEvidence(services.AddEvidenceRequest{CaseID: other.CaseID, Name: "other-case-laptop"}); err != nil {
+	// Through the service: the second case stays locked, and the binding now
+	// refuses to add to a locked case.
+	if _, err := a.evidenceService.AddEvidence(a.ctx, services.AddEvidenceRequest{CaseID: other.CaseID, Name: "other-case-laptop"}); err != nil {
 		t.Fatalf("add evidence to second case: %v", err)
 	}
 

@@ -64,6 +64,11 @@ type NoteService struct {
 	timerService   timer.Service
 	mu             sync.RWMutex
 	caseKeys       map[string][]byte // caseID → decrypted case key
+
+	// commitMu makes "read the last block, then insert the new one" a single
+	// step. Without it two commits running at once could both link to the
+	// same previous block. It changes nothing about what is hashed or signed.
+	commitMu sync.Mutex
 }
 
 func NewNoteService(
@@ -155,7 +160,7 @@ func (s *NoteService) unlockWithoutPassword(ctx context.Context, c *models.Case)
 // audit trail shows which cases were opened without a case password.
 func (s *NoteService) auditUnlock(ctx context.Context, caseID, method string) {
 	details, _ := json.Marshal(map[string]string{"method": method})
-	s.auditRepo.Create(ctx, &models.AuditLog{
+	recordAudit(ctx, s.auditRepo, &models.AuditLog{
 		LogID:      uuid.New().String(),
 		CaseID:     &caseID,
 		UserID:     s.session.User().UserID,
@@ -174,14 +179,30 @@ func (s *NoteService) HasActiveCases() bool {
 	return len(s.caseKeys) > 0
 }
 
-// FirstActiveCaseID returns the ID of the first unlocked case, or "" if none.
-func (s *NoteService) FirstActiveCaseID() string {
+// IsCaseUnlocked reports whether the case's key is in memory, which is what
+// "unlocked" means: the case password was given, or the case has none and was
+// opened.
+func (s *NoteService) IsCaseUnlocked(caseID string) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	for id := range s.caseKeys {
-		return id
+	_, ok := s.caseKeys[caseID]
+	return ok
+}
+
+// SoleActiveCaseID returns the ID of the unlocked case, or "" if none is
+// unlocked. The interface keeps one case unlocked at a time. If more than one
+// ever is, it returns an error instead of picking one: map order is random,
+// and an export of the wrong case must not be possible.
+func (s *NoteService) SoleActiveCaseID() (string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if len(s.caseKeys) > 1 {
+		return "", errors.New("more than one case is unlocked; lock the others first")
 	}
-	return ""
+	for id := range s.caseKeys {
+		return id, nil
+	}
+	return "", nil
 }
 
 func (s *NoteService) LockCase(ctx context.Context, caseID string) error {
@@ -240,6 +261,11 @@ func (s *NoteService) CommitNote(ctx context.Context, req CommitNoteRequest) (*N
 		return nil, err
 	}
 
+	// Held from reading the last block until the new block is stored, so
+	// no other commit can link to the same previous block in between.
+	s.commitMu.Lock()
+	defer s.commitMu.Unlock()
+
 	// Get previous block hash for chaining
 	prevHash := "genesis"
 	lastBlock, err := s.noteBlockRepo.GetLastBlock(ctx, req.CaseID)
@@ -297,7 +323,7 @@ func (s *NoteService) CommitNote(ctx context.Context, req CommitNoteRequest) (*N
 		"case_id":      req.CaseID,
 		"content_hash": contentHash,
 	})
-	s.auditRepo.Create(ctx, &models.AuditLog{
+	recordAudit(ctx, s.auditRepo, &models.AuditLog{
 		LogID:      uuid.New().String(),
 		CaseID:     &req.CaseID,
 		UserID:     user.UserID,
@@ -524,7 +550,7 @@ func (s *NoteService) VerifyCaseChain(ctx context.Context, caseID string) (verif
 		"failed_blocks":     res.FailedBlocks,
 		"first_failure_seq": res.FirstFailureSeq,
 	})
-	s.auditRepo.Create(ctx, &models.AuditLog{
+	recordAudit(ctx, s.auditRepo, &models.AuditLog{
 		LogID:      uuid.New().String(),
 		CaseID:     &caseID,
 		UserID:     user.UserID,
