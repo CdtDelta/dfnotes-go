@@ -304,6 +304,15 @@ const helpSections: HelpSection[] = [
                         indistinguishable from non-IOC content. To review or restore false positive IOCs,
                         open the IOC Summary tab and enable <strong>Show False Positives</strong>.</li>
                 </ul>
+                <h3>URLs and Surrounding Punctuation</h3>
+                <p>
+                    A detected URL stops before punctuation that belongs to the sentence or the Markdown
+                    around it: a closing bracket of a link, a full stop, a comma, emphasis marks. Brackets
+                    that are part of the address are kept. If a URL really ends in one of those characters,
+                    select the exact text and mark it by hand. Notes committed in v0.14.6 or earlier may
+                    have stored a URL with a trailing bracket or full stop. Those values are not changed
+                    automatically: set the old one to false positive and mark the correct text by hand.
+                </p>
                 <h3>Reviewing IOCs</h3>
                 <p>
                     Right-click any highlighted value in a committed block to open the context menu.
