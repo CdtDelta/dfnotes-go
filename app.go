@@ -62,6 +62,10 @@ type App struct {
 	backupScheduler *backup.Scheduler
 	noteBlockRepo   models.NoteBlockRepository
 	auditRepo       models.AuditLogRepository
+	idle            idleLock
+	// emit sends an event to the page. Set in startup; nil in tests, where
+	// there is no window to send to.
+	emit func(event string, data ...interface{})
 }
 
 func NewApp() *App {
@@ -70,6 +74,10 @@ func NewApp() *App {
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	a.emit = func(event string, data ...interface{}) {
+		wailsruntime.EventsEmit(ctx, event, data...)
+	}
+	a.startIdleWatch(idleCheckInterval)
 
 	cfg, err := config.Load()
 	if err != nil {
@@ -144,6 +152,7 @@ func (a *App) openDatabase(path string) error {
 	a.identityService = services.NewIdentityService(userRepo, auditRepo, a.session)
 	a.caseService = services.NewCaseService(caseRepo, auditRepo, a.session)
 	a.noteService = services.NewNoteService(noteBlockRepo, caseRepo, auditRepo, attachmentRepo, a.session, a.timerService)
+	a.noteService.SetDraftStore(database.NewDraftRepo(db))
 	a.evidenceService = services.NewEvidenceService(evidenceRepo, caseRepo, auditRepo, a.session, a.timerService)
 	a.tagService = services.NewTagService(tagRepo, a.session)
 	a.caseFactService = services.NewCaseFactService(caseFactRepo, auditRepo, a.session)
@@ -156,6 +165,7 @@ func (a *App) openDatabase(path string) error {
 }
 
 func (a *App) shutdown(ctx context.Context) {
+	a.stopIdleWatch()
 	if a.backupScheduler != nil {
 		a.backupScheduler.Stop()
 	}
@@ -211,6 +221,7 @@ func (a *App) SetupIdentity(req services.SetupRequest) (*services.SetupResponse,
 	if err != nil {
 		return nil, err
 	}
+	a.touchActivity()
 	a.startBackupScheduler()
 	return resp, nil
 }
@@ -909,12 +920,14 @@ func (a *App) SaveConfig(cfg config.Config) error {
 	// Preserve the fields this form does not own. The frontend sends back the
 	// config it loaded when Settings opened, so anything saved since through
 	// another binding would otherwise be put back to its old value: the
-	// scheduler's backup status, and the documentation reminder settings,
-	// which are saved by SaveDocReminderSettings.
+	// scheduler's backup status, the documentation reminder settings,
+	// which are saved by SaveDocReminderSettings, and the idle lock time,
+	// which is saved by SaveIdleLockMinutes.
 	cfg.LastBackupAt = a.cfg.LastBackupAt
 	cfg.LastBackupStatus = a.cfg.LastBackupStatus
 	cfg.DocReminderEnabled = a.cfg.DocReminderEnabled
 	cfg.DocReminderIntervalMinutes = a.cfg.DocReminderIntervalMinutes
+	cfg.IdleLockMinutes = a.cfg.IdleLockMinutes
 	if err := config.Save(&cfg); err != nil {
 		return err
 	}
@@ -955,6 +968,7 @@ func (a *App) checkConfigChange(cfg config.Config) error {
 	cfg.LastBackupStatus = a.cfg.LastBackupStatus
 	cfg.DocReminderEnabled = a.cfg.DocReminderEnabled
 	cfg.DocReminderIntervalMinutes = a.cfg.DocReminderIntervalMinutes
+	cfg.IdleLockMinutes = a.cfg.IdleLockMinutes
 	// Compared as JSON, the form both travel in, so an empty list and a
 	// missing one do not count as a difference.
 	want, err := json.Marshal(themeOnly)
@@ -1002,7 +1016,9 @@ func (a *App) ExportCase(caseID string, archivePassword string, archivePath stri
 	caseFactService := a.caseFactService
 	identityService := a.identityService
 
+	exportDone := a.beginBusy()
 	go func() {
+		defer exportDone()
 		emitErr := func(msg string) {
 			wailsruntime.EventsEmit(ctx, "export:error", map[string]string{"message": msg})
 		}
@@ -1386,12 +1402,18 @@ func (a *App) holdDatabaseForDialog() func() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), dialogHoldTimeout)
 	defer cancel()
+	// A native dialog is open until the returned func runs. The idle lock
+	// waits for it: the app must not lock underneath a dialog.
+	notBusy := a.beginBusy()
 	release, err := db.Hold(ctx)
 	if err != nil {
 		log.Printf("file dialog opened without holding the database: %v", err)
-		return func() {}
+		return notBusy
 	}
-	return release
+	return func() {
+		release()
+		notBusy()
+	}
 }
 
 // safeFileName makes a suggested file name safe to hand to a save dialog or
@@ -1498,6 +1520,7 @@ func (a *App) ExportCasePDF() error {
 }
 
 func (a *App) runExportCasePDF() {
+	defer a.beginBusy()()
 	ctx := a.ctx
 
 	caseID, err := a.noteService.SoleActiveCaseID()

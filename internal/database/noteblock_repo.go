@@ -15,15 +15,38 @@ func NewNoteBlockRepo(db *DB) *NoteBlockRepo {
 	return &NoteBlockRepo{db: db}
 }
 
+// Create stores a committed block and, in the same transaction, removes the
+// draft it was written from: the editor of the same case and evidence item.
+// Either both happen or neither does, so a commit can never leave its own
+// text behind as a draft, and a failed commit never loses the draft.
 func (r *NoteBlockRepo) Create(ctx context.Context, block *models.NoteBlock) error {
-	_, err := r.db.ExecContext(ctx,
-		`INSERT INTO note_blocks (block_id, case_id, evidence_item_id, amends_block_id, content_hash, prev_hash, signature, encrypted_body, author_id, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		block.BlockID, block.CaseID, nullString(block.EvidenceItemID), nullString(block.AmendsBlockID),
-		block.ContentHash, block.PrevHash, block.Signature, block.EncryptedBody,
-		block.AuthorID, FormatTime(block.CreatedAt),
-	)
-	return wrapError(err)
+	evidenceItemID := ""
+	if block.EvidenceItemID != nil {
+		evidenceItemID = *block.EvidenceItemID
+	}
+	return r.db.withSecureDelete(ctx, func(conn *sql.Conn) error {
+		tx, err := conn.BeginTx(ctx, nil)
+		if err != nil {
+			return wrapError(err)
+		}
+		defer tx.Rollback()
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO note_blocks (block_id, case_id, evidence_item_id, amends_block_id, content_hash, prev_hash, signature, encrypted_body, author_id, created_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			block.BlockID, block.CaseID, nullString(block.EvidenceItemID), nullString(block.AmendsBlockID),
+			block.ContentHash, block.PrevHash, block.Signature, block.EncryptedBody,
+			block.AuthorID, FormatTime(block.CreatedAt),
+		); err != nil {
+			return wrapError(err)
+		}
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM note_drafts WHERE case_id = ? AND evidence_item_id = ?`,
+			block.CaseID, evidenceItemID,
+		); err != nil {
+			return wrapError(err)
+		}
+		return wrapError(tx.Commit())
+	})
 }
 
 func (r *NoteBlockRepo) GetByID(ctx context.Context, blockID string) (*models.NoteBlock, error) {

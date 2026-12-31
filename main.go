@@ -33,6 +33,9 @@ func createMenu(app *App) *menu.Menu {
 	fileMenu.AddText("Lock Case", keys.CmdOrCtrl("l"), func(_ *menu.CallbackData) {
 		wailsruntime.EventsEmit(app.ctx, "menu:lock-case")
 	})
+	fileMenu.AddText("Lock App", keys.Combo("l", keys.CmdOrCtrlKey, keys.ShiftKey), func(_ *menu.CallbackData) {
+		wailsruntime.EventsEmit(app.ctx, "menu:lock-app")
+	})
 	fileMenu.AddSeparator()
 	fileMenu.AddText("Quit", keys.CmdOrCtrl("q"), func(_ *menu.CallbackData) {
 		wailsruntime.Quit(app.ctx)

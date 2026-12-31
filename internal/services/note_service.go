@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -63,7 +64,8 @@ type NoteService struct {
 	session        *Session
 	timerService   timer.Service
 	mu             sync.RWMutex
-	caseKeys       map[string][]byte // caseID → decrypted case key
+	caseKeys       map[string][]byte
+	drafts         DraftStore // caseID → decrypted case key
 
 	// commitMu makes "read the last block, then insert the new one" a single
 	// step. Without it two commits running at once could both link to the
@@ -231,7 +233,9 @@ func (s *NoteService) getCaseKey(caseID string) ([]byte, error) {
 	if !ok {
 		return nil, errors.New("case is locked")
 	}
-	return key, nil
+	// A copy: locking zeroes the stored key in place, and an encryption
+	// already under way must finish with the whole key.
+	return append([]byte(nil), key...), nil
 }
 
 // DecryptBlockContent decrypts a note block's encrypted body using the active case key.
@@ -256,15 +260,25 @@ func (s *NoteService) CommitNote(ctx context.Context, req CommitNoteRequest) (*N
 		return nil, errors.New("case ID and content are required")
 	}
 
+	// Held from reading the last block until the new block is stored, so
+	// no other commit can link to the same previous block in between.
+	// LockAll takes it too: a commit either finishes whole before the
+	// session is locked or is refused after it.
+	s.commitMu.Lock()
+	defer s.commitMu.Unlock()
+
+	if !s.session.IsAuthenticated() {
+		return nil, errors.New("not authenticated")
+	}
 	caseKey, err := s.getCaseKey(req.CaseID)
 	if err != nil {
 		return nil, err
 	}
-
-	// Held from reading the last block until the new block is stored, so
-	// no other commit can link to the same previous block in between.
-	s.commitMu.Lock()
-	defer s.commitMu.Unlock()
+	user := s.session.User()
+	privateKey := s.session.PrivateKey()
+	if user == nil || privateKey == nil {
+		return nil, errors.New("not authenticated")
+	}
 
 	// Get previous block hash for chaining
 	prevHash := "genesis"
@@ -277,7 +291,6 @@ func (s *NoteService) CommitNote(ctx context.Context, req CommitNoteRequest) (*N
 	}
 
 	// generate identity-of-block fields BEFORE signing
-	user := s.session.User()
 	now := time.Now().UTC()
 	blockID := uuid.New().String()
 
@@ -291,7 +304,7 @@ func (s *NoteService) CommitNote(ctx context.Context, req CommitNoteRequest) (*N
 
 	// sign the canonical payload: content_hash + prev_hash + created_at + block_id
 	signature := crypto.Sign(
-		s.session.PrivateKey(),
+		privateKey,
 		crypto.SigningPayload(contentHash, prevHash, now, blockID),
 	)
 
@@ -574,4 +587,106 @@ func (s *NoteService) ClearAll() {
 		}
 		delete(s.caseKeys, id)
 	}
+}
+
+// LockAll drops every case key for a session lock. It waits for a commit
+// that is under way, and calls clearSession while still holding the commit
+// lock, so no commit can run between the case keys and the session going.
+func (s *NoteService) LockAll(clearSession func()) {
+	s.commitMu.Lock()
+	defer s.commitMu.Unlock()
+	s.ClearAll()
+	if clearSession != nil {
+		clearSession()
+	}
+}
+
+// DraftStore keeps unsaved note text. See database.DraftRepo.
+type DraftStore interface {
+	Save(ctx context.Context, caseID, evidenceItemID string, encryptedBody []byte, at time.Time) error
+	Get(ctx context.Context, caseID, evidenceItemID string) ([]byte, time.Time, error)
+	Delete(ctx context.Context, caseID, evidenceItemID string) error
+}
+
+// SetDraftStore gives the service somewhere to keep drafts.
+func (s *NoteService) SetDraftStore(store DraftStore) {
+	s.drafts = store
+}
+
+// MaxDraftBytes bounds one draft. Far above any real note, and small enough
+// that a runaway caller cannot fill the database.
+const MaxDraftBytes = 4 << 20
+
+// NoteDraft is unsaved note text handed back to its editor.
+type NoteDraft struct {
+	Content   string `json:"content"`
+	UpdatedAt string `json:"updated_at"` // ISO 8601 UTC; empty when there is no draft
+}
+
+// SaveDraft stores the unsaved text of one editor, encrypted with the case
+// key. evidenceItemID is empty for Master Notes. Empty content removes the
+// draft. A draft is never a note: it is not hashed, signed, chained, audited
+// or scanned for indicators, and only CommitNote makes a note.
+func (s *NoteService) SaveDraft(ctx context.Context, caseID, evidenceItemID, content string) error {
+	if !s.session.IsAuthenticated() {
+		return errors.New("not authenticated")
+	}
+	if s.drafts == nil {
+		return errors.New("drafts are not available")
+	}
+	if caseID == "" {
+		return errors.New("case ID is required")
+	}
+	if strings.TrimSpace(content) == "" {
+		return s.drafts.Delete(ctx, caseID, evidenceItemID)
+	}
+	if len(content) > MaxDraftBytes {
+		return errors.New("draft is too large to save")
+	}
+	caseKey, err := s.getCaseKey(caseID)
+	if err != nil {
+		return err
+	}
+	encryptedBody, err := crypto.Encrypt(caseKey, []byte(content))
+	if err != nil {
+		return err
+	}
+	return s.drafts.Save(ctx, caseID, evidenceItemID, encryptedBody, time.Now().UTC())
+}
+
+// GetDraft returns the unsaved text of one editor, or an empty NoteDraft.
+func (s *NoteService) GetDraft(ctx context.Context, caseID, evidenceItemID string) (NoteDraft, error) {
+	if !s.session.IsAuthenticated() {
+		return NoteDraft{}, errors.New("not authenticated")
+	}
+	if s.drafts == nil {
+		return NoteDraft{}, nil
+	}
+	caseKey, err := s.getCaseKey(caseID)
+	if err != nil {
+		return NoteDraft{}, err
+	}
+	body, at, err := s.drafts.Get(ctx, caseID, evidenceItemID)
+	if errors.Is(err, models.ErrNotFound) {
+		return NoteDraft{}, nil
+	}
+	if err != nil {
+		return NoteDraft{}, err
+	}
+	plaintext, err := crypto.Decrypt(caseKey, body)
+	if err != nil {
+		return NoteDraft{}, fmt.Errorf("decrypt draft: %w", err)
+	}
+	return NoteDraft{Content: string(plaintext), UpdatedAt: at.UTC().Format(time.RFC3339)}, nil
+}
+
+// DiscardDraft removes the unsaved text of one editor.
+func (s *NoteService) DiscardDraft(ctx context.Context, caseID, evidenceItemID string) error {
+	if !s.session.IsAuthenticated() {
+		return errors.New("not authenticated")
+	}
+	if s.drafts == nil {
+		return nil
+	}
+	return s.drafts.Delete(ctx, caseID, evidenceItemID)
 }
