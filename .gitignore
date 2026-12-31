@@ -49,3 +49,5 @@ MEMORY/
 
 # OS X icon generated in CI
 build/darwin/appicon.icns
+# Stray binary from `go build` at the repo root
+/dfnotes-go
