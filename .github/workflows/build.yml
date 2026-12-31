@@ -18,9 +18,9 @@ on:
 # WAILS_VERSION must match the wails version in go.mod.
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-  GO_VERSION: '1.26'
+  GO_VERSION: '1.27'
   NODE_VERSION: '24'
-  WAILS_VERSION: 'v2.12.0'
+  WAILS_VERSION: 'v2.17.8'
 
 permissions:
   contents: read
