@@ -146,7 +146,9 @@ const helpSections: HelpSection[] = [
                 <h3>Drafts</h3>
                 <p>
                     Text you have typed but not committed is saved as a draft about 3 seconds after you stop
-                    typing, and when you leave the editor. Master Notes and each evidence item keep their own
+                    typing, at least every 10 seconds while you keep typing, and when you leave the editor,
+                    lock the case or the app, or quit. If a draft cannot be saved, the app tells you and asks
+                    before it locks, leaves the case or quits. Master Notes and each evidence item keep their own
                     draft. The draft is encrypted with the case's key and comes back when you next open the
                     case, with the line <strong>Draft saved ... Not committed.</strong> under the editor.
                     This is what keeps your text when the app locks or closes unexpectedly.

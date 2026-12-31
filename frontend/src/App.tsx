@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { HashRouter, Routes, Route } from 'react-router-dom';
 import { EventsOn } from '../wailsjs/runtime/runtime';
-import { LockSession, ReportActivity } from '../wailsjs/go/main/App';
+import { CancelClose, CloseAfterFlush, LockSession, ReportActivity } from '../wailsjs/go/main/App';
 import { flushAllDrafts } from './hooks/useNoteDraft';
 import ConfirmDialog from './components/ConfirmDialog';
 import Modal, { MODAL_BUTTON_PRIMARY } from './components/Modal';
@@ -38,6 +38,7 @@ function AppRouter() {
             setSettingsOpen(false);
             setShowThemePicker(false);
             setLockDraftWarning(false);
+            setQuitDraftWarning(false);
             setLockError('');
         }
     }, [appState]);
@@ -79,6 +80,24 @@ function AppRouter() {
         });
         return cleanup;
     }, [lockNow]);
+
+    // Closing the window or File > Quit. The backend holds the close back
+    // and asks here first, so text typed in the last few seconds is saved as
+    // a draft. If it cannot be saved the user decides.
+    const [quitDraftWarning, setQuitDraftWarning] = useState(false);
+    useEffect(() => {
+        const cleanup = EventsOn('app:before-close', () => {
+            void flushAllDrafts().then((saved) => {
+                if (saved) {
+                    void CloseAfterFlush();
+                } else {
+                    void CancelClose();
+                    setQuitDraftWarning(true);
+                }
+            });
+        });
+        return cleanup;
+    }, []);
 
     // Tell the backend there is someone here, at most every 15 seconds. The
     // idle timer itself runs in the backend.
@@ -146,6 +165,17 @@ function AppRouter() {
                     destructive
                     onConfirm={lockNow}
                     onCancel={() => setLockDraftWarning(false)}
+                />
+            )}
+            {quitDraftWarning && (
+                <ConfirmDialog
+                    title="Draft not saved"
+                    message="Unsaved note text could not be saved as a draft. If you quit now, text typed since the last draft save is lost."
+                    confirmLabel="Quit anyway"
+                    cancelLabel="Stay"
+                    destructive
+                    onConfirm={() => { void CloseAfterFlush(); }}
+                    onCancel={() => setQuitDraftWarning(false)}
                 />
             )}
             {lockError && (

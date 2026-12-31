@@ -42,7 +42,7 @@ Beyond integrity, it handles the practical side of forensic case work:
 - Notes render as Markdown only: HTML tags display as literal text, links are not clickable (evidence links excepted), and only attached images display. A single line break joins lines; use a blank line or a bulleted list to keep them separate
 - Block commit workflow: write, preview, commit -- committed blocks are read-only and tamper-evident
 - To correct a committed note, commit a new note that names the note it corrects. A linked amendment workflow is planned and not yet available
-- Unsaved note text is kept as an encrypted draft, saved a few seconds after you stop typing, so locking the app or a crash does not lose it. A draft is not a note: it is not signed, chained, exported or included in reports, and it is removed when you commit or discard it
+- Unsaved note text is kept as an encrypted draft, saved a few seconds after you stop typing, at least every 10 seconds while you keep typing, and when you lock, leave the case or quit, so locking the app or a crash does not lose it. A draft is not a note: it is not signed, chained, exported or included in reports, and it is removed when you commit or discard it
 - Global hash chain per case: every committed block chains to the last saved block, regardless of which tab it came from or what the system clock says
 
 ### Evidence Management
@@ -283,7 +283,7 @@ build/bin/dfnotes-go
 - Settings and the theme picker are closed by a lock and no longer reappear after the next login
 
 **Drafts**
-- Unsaved note text in Master Notes and in each evidence item's notes is saved as an encrypted draft about 3 seconds after you stop typing, and restored when the case is next opened. "Draft saved ... Not committed." shows under the editor, with Discard draft
+- Unsaved note text in Master Notes and in each evidence item's notes is saved as an encrypted draft about 3 seconds after you stop typing, at least every 10 seconds while you keep typing, and when you lock, leave the case or quit. It is restored when the case is next opened. If a draft cannot be saved, the app asks before locking, leaving or quitting. "Draft saved ... Not committed." shows under the editor, with Discard draft
 - A draft never becomes a note by itself: only Commit Note does that. Drafts are not signed, chained, audited, scanned for indicators, or included in the PDF or the 7z export. They are in backups, encrypted
 - Adds one database table (migration 018). Older versions open the database and ignore it
 

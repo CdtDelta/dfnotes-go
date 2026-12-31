@@ -41,7 +41,7 @@ export default function EvidenceNotesTab({ caseId, evidenceItemId, evidenceItems
     }, [fetchNotes]);
 
     const handleCommit = async () => {
-        if (!content.trim()) return;
+        if (!content.trim() || draft.loadError) return;
         setCommitting(true);
         setError('');
         draft.beginCommit();
@@ -87,11 +87,11 @@ export default function EvidenceNotesTab({ caseId, evidenceItemId, evidenceItems
             />
 
             <div className="flex items-center justify-between gap-3">
-                <DraftStatus savedAt={draft.savedAt} saveError={draft.saveError} onDiscard={draft.discard} />
+                <DraftStatus savedAt={draft.savedAt} saveError={draft.saveError} loadError={draft.loadError} onRetry={draft.retry} onDiscard={draft.discard} />
                 <span className="flex-1" />
                 <button
                     onClick={handleCommit}
-                    disabled={committing || !content.trim()}
+                    disabled={committing || !content.trim() || !!draft.loadError}
                     className="bg-green-600 hover:bg-green-700 disabled:bg-gray-700 disabled:text-gray-500 text-white py-2 px-4 rounded text-sm transition-colors"
                 >
                     {committing ? 'Committing...' : 'Commit Note'}

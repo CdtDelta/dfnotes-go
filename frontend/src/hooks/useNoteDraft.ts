@@ -5,9 +5,16 @@ import { DiscardNoteDraft, GetNoteDraft, SaveNoteDraft } from '../../wailsjs/go/
 // by hand or after the idle time, does not lose it. The page holds the text
 // only while the editor is on screen. A draft is never a note: only Commit
 // Note makes one.
+//
+// One instance of this hook serves one editor for its whole life. The
+// component that uses it must be keyed by case and evidence item, so that a
+// different editor is a different instance and nothing from one can reach
+// the other's text.
 
 /** How long after the last key press a draft is saved. */
 const SAVE_DELAY_MS = 3000;
+/** The longest unsaved text waits while typing never pauses. */
+const MAX_UNSAVED_MS = 10000;
 
 type Flusher = () => Promise<boolean>;
 const flushers = new Set<Flusher>();
@@ -16,13 +23,14 @@ const inFlight = new Set<Promise<unknown>>();
 
 /**
  * Saves every open editor's draft now. Resolves false if any save failed.
- * Called before a manual lock of the app or of a case, so the lock never
- * costs typed text. It also waits for saves that are already on their way.
+ * Called before a manual lock of the app or of a case, before leaving a case
+ * and before quitting, so none of them costs typed text. It also waits for
+ * saves that are already on their way.
  */
 export async function flushAllDrafts(): Promise<boolean> {
     const results = await Promise.all([...flushers].map((f) => f()));
-    await Promise.allSettled([...inFlight]);
-    return results.every(Boolean);
+    const settled = await Promise.allSettled([...inFlight]);
+    return results.every(Boolean) && settled.every((s) => s.status === 'fulfilled');
 }
 
 export interface NoteDraftState {
@@ -32,6 +40,14 @@ export interface NoteDraftState {
     savedAt: string;
     /** Set when the last save failed. The text is still in the editor. */
     saveError: string;
+    /**
+     * Set when the stored draft could not be read. Until retry() works or the
+     * stored draft is discarded, nothing is saved from this editor and it
+     * must not commit, so the stored draft cannot be replaced unseen.
+     */
+    loadError: string;
+    /** Reads the stored draft again after a loadError. */
+    retry: () => void;
     /** Deletes the draft and empties the editor. */
     discard: () => Promise<void>;
     /**
@@ -46,6 +62,10 @@ export interface NoteDraftState {
     commitFailed: () => void;
 }
 
+function errorText(err: unknown): string {
+    return err instanceof Error ? err.message : String(err);
+}
+
 /**
  * Editor text for one note editor, backed by an encrypted draft.
  * evidenceItemId is '' for Master Notes.
@@ -54,18 +74,32 @@ export function useNoteDraft(caseId: string, evidenceItemId: string): NoteDraftS
     const [content, setContentState] = useState('');
     const [savedAt, setSavedAt] = useState('');
     const [saveError, setSaveError] = useState('');
+    const [loadError, setLoadError] = useState('');
+    const [loadAttempt, setLoadAttempt] = useState(0);
 
-    const latest = useRef('');      // what the editor holds
-    const saved = useRef('');       // what the backend holds
+    const latest = useRef('');       // what the editor holds
+    const saved = useRef('');        // what the backend holds
     const timer = useRef<number | undefined>(undefined);
-    const touched = useRef(false);  // the user typed before the draft loaded
-    const paused = useRef(false);   // a commit is under way
+    const dirtySince = useRef(0);    // when unsaved text first appeared; 0 when none
+    const touched = useRef(false);   // the user typed before the draft loaded
+    const paused = useRef(false);    // a commit is under way
+    const blocked = useRef(false);   // the stored draft could not be read
+    const mounted = useRef(true);
 
-    const save = useCallback(async (): Promise<boolean> => {
+    const clearTimer = () => {
         window.clearTimeout(timer.current);
         timer.current = undefined;
+    };
+
+    const save = useCallback(async (): Promise<boolean> => {
+        clearTimer();
         const text = latest.current;
-        if (paused.current || text === saved.current) return true;
+        if (text === saved.current) {
+            dirtySince.current = 0;
+            return true;
+        }
+        if (blocked.current) return false;
+        if (paused.current) return true;
         try {
             const sent = SaveNoteDraft(caseId, evidenceItemId, text);
             inFlight.add(sent);
@@ -75,11 +109,14 @@ export function useNoteDraft(caseId: string, evidenceItemId: string): NoteDraftS
                 inFlight.delete(sent);
             }
             saved.current = text;
-            setSavedAt(text.trim() ? new Date().toISOString().replace(/\.\d{3}Z$/, 'Z') : '');
-            setSaveError('');
+            if (latest.current === text) dirtySince.current = 0;
+            if (mounted.current) {
+                setSavedAt(text.trim() ? new Date().toISOString().replace(/\.\d{3}Z$/, 'Z') : '');
+                setSaveError('');
+            }
             return true;
         } catch (err: unknown) {
-            setSaveError(err instanceof Error ? err.message : String(err));
+            if (mounted.current) setSaveError(errorText(err));
             return false;
         }
     }, [caseId, evidenceItemId]);
@@ -87,33 +124,37 @@ export function useNoteDraft(caseId: string, evidenceItemId: string): NoteDraftS
     // Load the draft for this editor. Text typed before it arrives wins.
     useEffect(() => {
         let cancelled = false;
-        touched.current = false;
-        latest.current = '';
-        saved.current = '';
-        setContentState('');
-        setSavedAt('');
-        setSaveError('');
         GetNoteDraft(caseId, evidenceItemId)
             .then((draft) => {
-                if (cancelled || touched.current || !draft || !draft.content) return;
+                if (cancelled) return;
+                blocked.current = false;
+                setLoadError('');
+                if (touched.current || !draft || !draft.content) return;
                 latest.current = draft.content;
                 saved.current = draft.content;
                 setContentState(draft.content);
                 setSavedAt(draft.updated_at);
             })
-            .catch(() => {
-                // No draft to restore. The editor starts empty.
+            .catch((err: unknown) => {
+                if (cancelled) return;
+                // There may be a stored draft that could not be shown. Saving
+                // from this editor now would replace it unseen.
+                blocked.current = true;
+                clearTimer();
+                setLoadError(errorText(err));
             });
         return () => {
             cancelled = true;
         };
-    }, [caseId, evidenceItemId]);
+    }, [caseId, evidenceItemId, loadAttempt]);
 
     // Save when the editor goes away (another tab, another case), and take
     // part in flushAllDrafts while it is on screen.
     useEffect(() => {
+        mounted.current = true;
         flushers.add(save);
         return () => {
+            mounted.current = false;
             flushers.delete(save);
             // After a lock this is refused, which is fine: the last timed
             // save is what stands. The result has nowhere to be shown.
@@ -125,42 +166,59 @@ export function useNoteDraft(caseId: string, evidenceItemId: string): NoteDraftS
         touched.current = true;
         latest.current = value;
         setContentState(value);
-        window.clearTimeout(timer.current);
-        timer.current = window.setTimeout(() => void save(), SAVE_DELAY_MS);
+        if (blocked.current) return;
+        const now = Date.now();
+        if (dirtySince.current === 0) dirtySince.current = now;
+        clearTimer();
+        // Typing that never pauses still gets saved: once text has been
+        // unsaved for MAX_UNSAVED_MS, save without waiting for a pause.
+        const wait = Math.max(0, Math.min(SAVE_DELAY_MS, dirtySince.current + MAX_UNSAVED_MS - now));
+        timer.current = window.setTimeout(() => void save(), wait);
     }, [save]);
 
-    const discard = useCallback(async () => {
-        window.clearTimeout(timer.current);
-        timer.current = undefined;
-        await DiscardNoteDraft(caseId, evidenceItemId);
+    const reset = () => {
+        clearTimer();
         latest.current = '';
         saved.current = '';
-        setContentState('');
-        setSavedAt('');
-        setSaveError('');
+        dirtySince.current = 0;
+        if (mounted.current) {
+            setContentState('');
+            setSavedAt('');
+            setSaveError('');
+        }
+    };
+
+    const retry = useCallback(() => setLoadAttempt((n) => n + 1), []);
+
+    const discard = useCallback(async () => {
+        clearTimer();
+        await DiscardNoteDraft(caseId, evidenceItemId);
+        blocked.current = false;
+        if (mounted.current) setLoadError('');
+        reset();
     }, [caseId, evidenceItemId]);
 
     const beginCommit = useCallback(() => {
         paused.current = true;
-        window.clearTimeout(timer.current);
-        timer.current = undefined;
+        clearTimer();
     }, []);
 
     const commitFailed = useCallback(() => {
         paused.current = false;
-        timer.current = window.setTimeout(() => void save(), SAVE_DELAY_MS);
+        // The commit may have failed after its editor went away. Its text is
+        // then nowhere on screen, so it is saved as a draft at once and is
+        // there when the editor is opened again.
+        if (mounted.current) {
+            timer.current = window.setTimeout(() => void save(), SAVE_DELAY_MS);
+        } else {
+            void save();
+        }
     }, [save]);
 
     const committed = useCallback(() => {
         paused.current = false;
-        window.clearTimeout(timer.current);
-        timer.current = undefined;
-        latest.current = '';
-        saved.current = '';
-        setContentState('');
-        setSavedAt('');
-        setSaveError('');
+        reset();
     }, []);
 
-    return { content, setContent, savedAt, saveError, discard, beginCommit, committed, commitFailed };
+    return { content, setContent, savedAt, saveError, loadError, retry, discard, beginCommit, committed, commitFailed };
 }

@@ -50,11 +50,14 @@ type idleLock struct {
 	now func() time.Time
 }
 
+// clock returns the wall-clock time. Round(0) drops Go's monotonic reading:
+// that one can stand still while the computer sleeps, and time spent asleep
+// must count as idle, or a laptop would wake up unlocked.
 func (l *idleLock) clock() time.Time {
 	if l.now != nil {
-		return l.now()
+		return l.now().Round(0)
 	}
-	return time.Now()
+	return time.Now().Round(0)
 }
 
 // touchActivity records input now.
@@ -105,7 +108,12 @@ func (a *App) idleLockDue() bool {
 	if a.idle.busy > 0 || a.idle.last.IsZero() {
 		return false
 	}
-	return a.idle.clock().Sub(a.idle.last) >= time.Duration(a.cfg.IdleLockMinutes)*time.Minute
+	elapsed := a.idle.clock().Sub(a.idle.last)
+	// A wall clock that was set back while the app was unlocked makes the
+	// elapsed time negative, and the idle time can no longer be measured.
+	// Lock: the cost is one extra login, and the other choice is an app
+	// that stays open for as long as the clock was moved.
+	return elapsed < 0 || elapsed >= time.Duration(a.cfg.IdleLockMinutes)*time.Minute
 }
 
 // checkIdle locks the session if the idle time has passed. It is the body of
@@ -279,4 +287,65 @@ func (a *App) DiscardNoteDraft(caseID, evidenceItemID string) error {
 		return err
 	}
 	return busy1(a.noteService.DiscardDraft(a.ctx, caseID, evidenceItemID))
+}
+
+// Closing the window or File > Quit. The page may hold note text typed in
+// the last few seconds that is not yet saved as a draft, so the first close
+// request is held back while the page saves it.
+
+// closeFlushTimeout is how long a close waits for the page. A page that
+// does not answer must not keep the app open.
+const closeFlushTimeout = 3 * time.Second
+
+type closeState struct {
+	mu      sync.Mutex
+	allowed bool        // the next close request goes through
+	timer   *time.Timer // quits if the page never answers
+}
+
+// beforeClose is the window's OnBeforeClose. It returns true to hold the
+// close back.
+func (a *App) beforeClose() bool {
+	a.closing.mu.Lock()
+	defer a.closing.mu.Unlock()
+	if a.closing.allowed || a.emit == nil || a.requireLogin() != nil {
+		return false
+	}
+	if a.closing.timer == nil {
+		a.closing.timer = time.AfterFunc(closeFlushTimeout, a.finishClose)
+		a.emit("app:before-close")
+	}
+	return true
+}
+
+// finishClose lets the close through and asks for it again.
+func (a *App) finishClose() {
+	a.closing.mu.Lock()
+	a.closing.allowed = true
+	if a.closing.timer != nil {
+		a.closing.timer.Stop()
+		a.closing.timer = nil
+	}
+	quit := a.quit
+	a.closing.mu.Unlock()
+	if quit != nil {
+		quit()
+	}
+}
+
+// CloseAfterFlush is called by the page once drafts are saved, or once the
+// user has chosen to quit although a draft could not be saved.
+func (a *App) CloseAfterFlush() {
+	a.finishClose()
+}
+
+// CancelClose is called by the page when a draft could not be saved, before
+// it asks the user whether to quit anyway. It stops the timeout.
+func (a *App) CancelClose() {
+	a.closing.mu.Lock()
+	if a.closing.timer != nil {
+		a.closing.timer.Stop()
+		a.closing.timer = nil
+	}
+	a.closing.mu.Unlock()
 }

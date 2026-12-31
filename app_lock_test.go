@@ -342,3 +342,108 @@ func TestDraftScopeAndFailedCommit(t *testing.T) {
 		t.Errorf("a refused commit lost the draft: %+v", d)
 	}
 }
+
+// The idle time counts from the login: input from before a lock must not
+// lock the app again the moment the user is back, and a login with no input
+// after it must still lead to a lock.
+func TestLoginRestartsIdleClock(t *testing.T) {
+	a, _ := newTestApp(t)
+	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+	a.idle.now = func() time.Time { return now }
+	a.cfg.IdleLockMinutes = 1
+	a.touchActivity()
+	now = now.Add(2 * time.Minute)
+	a.checkIdle()
+	if a.session.IsAuthenticated() {
+		t.Fatal("not locked after the idle time")
+	}
+
+	now = now.Add(10 * time.Minute)
+	relogin(t, a, "")
+	a.checkIdle()
+	if !a.session.IsAuthenticated() {
+		t.Fatal("locked again straight after login, on idle time from before it")
+	}
+	now = now.Add(61 * time.Second)
+	a.checkIdle()
+	if a.session.IsAuthenticated() {
+		t.Fatal("a login with no input after it never led to a lock")
+	}
+}
+
+// Time asleep counts, and a clock set back locks.
+func TestIdleUsesTheWallClock(t *testing.T) {
+	a, _ := newTestApp(t)
+	a.cfg.IdleLockMinutes = 10
+	start := time.Now() // carries a monotonic reading
+	now := start
+	a.idle.now = func() time.Time { return now }
+	a.touchActivity()
+	// Asleep for an hour: the wall clock moves, the monotonic reading does
+	// not. time.Date values have no monotonic reading, like a clock read
+	// after a suspend that the monotonic clock did not see.
+	now = time.Unix(start.Unix()+3600, 0)
+	if got := a.idle.clock().Sub(a.idle.last); got < 59*time.Minute {
+		t.Fatalf("elapsed across a sleep = %v, want about an hour", got)
+	}
+	a.checkIdle()
+	if a.session.IsAuthenticated() {
+		t.Fatal("not locked after an hour asleep")
+	}
+
+	relogin(t, a, "")
+	now = now.Add(-2 * time.Hour) // clock set back
+	a.checkIdle()
+	if a.session.IsAuthenticated() {
+		t.Fatal("not locked after the clock was set back")
+	}
+}
+
+func TestCloseWaitsForThePageOnce(t *testing.T) {
+	a, _ := newTestApp(t)
+	var events []string
+	quits := 0
+	a.emit = func(event string, _ ...interface{}) { events = append(events, event) }
+	a.quit = func() { quits++ }
+
+	if !a.beforeClose() {
+		t.Fatal("the first close request went through without asking the page to save")
+	}
+	if !a.beforeClose() || len(events) != 1 || events[0] != "app:before-close" {
+		t.Fatalf("a second close request: events = %v, want the page asked once", events)
+	}
+	a.CloseAfterFlush()
+	if quits != 1 {
+		t.Fatalf("quit asked %d times, want 1", quits)
+	}
+	if a.beforeClose() {
+		t.Fatal("the close was held back again after the page had saved")
+	}
+}
+
+func TestCloseIsNotHeldBackWhenLockedOrCancelled(t *testing.T) {
+	a, _ := newTestApp(t)
+	a.emit = func(string, ...interface{}) {}
+	quits := 0
+	a.quit = func() { quits++ }
+
+	// Cancelled by the page: nothing quits by itself afterwards.
+	if !a.beforeClose() {
+		t.Fatal("close not held back")
+	}
+	a.CancelClose()
+	a.closing.mu.Lock()
+	pending := a.closing.timer != nil
+	a.closing.mu.Unlock()
+	if pending || quits != 0 {
+		t.Fatalf("after CancelClose: timer pending=%v quits=%d", pending, quits)
+	}
+
+	// Locked: there is nothing unsaved the page could hold.
+	if err := a.LockSession(); err != nil {
+		t.Fatalf("lock: %v", err)
+	}
+	if a.beforeClose() {
+		t.Fatal("a close was held back while the app was locked")
+	}
+}

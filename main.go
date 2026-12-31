@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"embed"
 
 	"dfnotes-go/internal/version"
@@ -76,6 +77,7 @@ func main() {
 		Menu:             createMenu(app),
 		OnStartup:        app.startup,
 		OnShutdown:       app.shutdown,
+		OnBeforeClose:    func(_ context.Context) bool { return app.beforeClose() },
 		Bind: []interface{}{
 			app,
 		},

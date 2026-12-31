@@ -66,6 +66,9 @@ type App struct {
 	// emit sends an event to the page. Set in startup; nil in tests, where
 	// there is no window to send to.
 	emit func(event string, data ...interface{})
+	// quit asks the window to close. Set in startup; nil in tests.
+	quit    func()
+	closing closeState
 }
 
 func NewApp() *App {
@@ -77,6 +80,7 @@ func (a *App) startup(ctx context.Context) {
 	a.emit = func(event string, data ...interface{}) {
 		wailsruntime.EventsEmit(ctx, event, data...)
 	}
+	a.quit = func() { wailsruntime.Quit(ctx) }
 	a.startIdleWatch(idleCheckInterval)
 
 	cfg, err := config.Load()
@@ -237,6 +241,8 @@ func (a *App) Login(req services.LoginRequest) (*services.LoginResponse, error) 
 	if err != nil {
 		return nil, err
 	}
+	// The idle time counts from the login, not from input before it.
+	a.touchActivity()
 	a.startBackupScheduler()
 	return resp, nil
 }
