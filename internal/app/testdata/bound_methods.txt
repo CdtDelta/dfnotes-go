@@ -23,6 +23,7 @@ DeleteTimelineEntry func(*App, string) error
 DiscardNoteDraft func(*App, string, string) error
 ExportCase func(*App, string, string, string) error
 ExportCasePDF func(*App) error
+ExportPublicKey func(*App) (string, error)
 GetAttachment func(*App, string, string) (*services.AttachmentResponse, error)
 GetBackupStatus func(*App) backup.Status
 GetBlockIndicators func(*App, string) ([]ioc.BlockIOC, error)
@@ -39,6 +40,7 @@ GetIdleLockMinutes func(*App) int
 GetIndicatorLinkedFacts func(*App, string) ([]models.CaseFact, error)
 GetLinkedTasks func(*App, string) ([]models.Task, error)
 GetNoteDraft func(*App, string, string) (services.NoteDraft, error)
+GetPublicKeyInfo func(*App) (app.PublicKeyInfo, error)
 GetTemplatePlaceholders func(*App, string) ([]string, error)
 GetTimelineEntries func(*App, string) ([]models.TimelineEntry, error)
 GetUserInfo func(*App) (*services.LoginScreenInfo, error)

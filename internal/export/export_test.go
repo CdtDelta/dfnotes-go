@@ -230,7 +230,7 @@ func TestExportCaseArchiveContents(t *testing.T) {
 		}
 	}
 	want := []string{
-		"README.txt", "case_metadata.json", "chain_verification.json", "ioc_summary.json",
+		"README.txt", "HOW_TO_VERIFY.txt", "case_metadata.json", "chain_verification.json", "ioc_summary.json",
 		"timeline.json", "tasks.json", "case_facts.json", "audit_log.json",
 		"attachments/index.json", "attachments/" + testAttID + ".png",
 		"master_notes/block_001_20261231T090500Z.md",

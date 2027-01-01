@@ -42,6 +42,9 @@ type PDFRequest struct {
 	AppVersion       string
 	ExportedAt       time.Time
 	VerifyResult     verify.Result // precomputed by the caller; drives chain section and per-block headers
+	// KeyFingerprint is the SHA-256 fingerprint of the examiner's public key,
+	// already grouped for reading. Printed in the chain section; "" omits it.
+	KeyFingerprint string
 }
 
 // GenerateCasePDF generates a full-case PDF and returns its bytes.
@@ -142,7 +145,7 @@ func GenerateCasePDF(req PDFRequest) ([]byte, error) {
 	link, pg = BuildTaskListSection(p, req.Tasks, req.EvidenceItems, evidenceIndex)
 	addSection("Task List", link, pg)
 
-	link, pg = BuildChainVerificationSection(p, req.VerifyResult)
+	link, pg = BuildChainVerificationSection(p, req.VerifyResult, req.KeyFingerprint)
 	addSection("Chain Verification", link, pg)
 
 	link, pg = BuildAppendixImages(p, allBlocks, req.Attachments)

@@ -88,6 +88,15 @@ func TestGuardsRequireLogin(t *testing.T) {
 	if err := a.SaveTemplates([]config.TaskTemplate{}); !errors.Is(err, errNotAuthenticated) {
 		t.Errorf("SaveTemplates when logged out: err = %v", err)
 	}
+	if _, err := a.GetPublicKeyInfo(); !errors.Is(err, errNotAuthenticated) {
+		t.Errorf("GetPublicKeyInfo while logged out: %v", err)
+	}
+	if _, err := a.ExportPublicKey(); !errors.Is(err, errNotAuthenticated) {
+		t.Errorf("ExportPublicKey while logged out: %v", err)
+	}
+	if err := a.writePublicKeyFile(t.TempDir() + "/key.json"); !errors.Is(err, errNotAuthenticated) {
+		t.Errorf("writePublicKeyFile while logged out: %v", err)
+	}
 	if err := a.SaveDocReminderSettings(true, 30); !errors.Is(err, errNotAuthenticated) {
 		t.Errorf("SaveDocReminderSettings when logged out: err = %v", err)
 	}
