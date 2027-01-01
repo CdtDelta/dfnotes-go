@@ -1,6 +1,7 @@
 package app
 
 import (
+	"dfnotes-go/internal/verify"
 	"fmt"
 	"time"
 )
@@ -17,6 +18,11 @@ type ChainVerificationResult struct {
 	// receipt: "ok", "none" (the case has no receipt yet) or "failed".
 	ReceiptStatus string `json:"receipt_status"`
 	ReceiptDetail string `json:"receipt_detail"`
+	// MismatchNotes has one sentence for each note headed as a chain receipt
+	// mismatch record, and MismatchNotice the explanation shown with them.
+	// They do not change the result.
+	MismatchNotes  []string `json:"mismatch_notes"`
+	MismatchNotice string   `json:"mismatch_notice"`
 }
 
 // ChainBlockResult is the per-block entry in ChainVerificationResult.
@@ -39,6 +45,9 @@ type ChainBlockResult struct {
 	PayloadVersion int `json:"payload_version"`
 	// AmendsSequence is the number of the note this one amends, 0 if none.
 	AmendsSequence int `json:"amends_sequence"`
+	// MismatchRecord is true when the note's text is headed as a chain
+	// receipt mismatch record.
+	MismatchRecord bool `json:"mismatch_record"`
 }
 
 // VerifyChain runs a full cryptographic verification of the case chain and
@@ -94,9 +103,17 @@ func (a *App) VerifyChain(caseID string) (ChainVerificationResult, error) {
 			Detail:         br.Detail,
 			PayloadVersion: br.PayloadVersion,
 			AmendsSequence: seqByID[br.AmendsBlockID],
+			MismatchRecord: br.MismatchRecord,
 		})
 	}
 
+	mismatchNotes := res.MismatchNotes()
+	mismatchNotice := ""
+	if len(mismatchNotes) > 0 {
+		mismatchNotice = verify.MismatchRecordsNotice
+	} else {
+		mismatchNotes = []string{}
+	}
 	return ChainVerificationResult{
 		ChainIntact:     res.ChainIntact,
 		TotalBlocks:     res.TotalBlocks,
@@ -106,5 +123,7 @@ func (a *App) VerifyChain(caseID string) (ChainVerificationResult, error) {
 		Blocks:          blocks,
 		ReceiptStatus:   res.ReceiptStatus,
 		ReceiptDetail:   res.ReceiptDetail,
+		MismatchNotes:   mismatchNotes,
+		MismatchNotice:  mismatchNotice,
 	}, nil
 }

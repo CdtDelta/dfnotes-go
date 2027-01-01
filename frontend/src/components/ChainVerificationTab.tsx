@@ -165,6 +165,20 @@ export default function ChainVerificationTab({ caseId, onNavigateToBlock }: Chai
                         </div>
                     )}
 
+                    {result.mismatch_notes && result.mismatch_notes.length > 0 && (
+                        <div
+                            id="mismatch-records"
+                            role="alert"
+                            className="mb-4 px-4 py-3 rounded border border-amber-600 bg-amber-900/30 text-amber-300 text-sm"
+                        >
+                            <div className="font-medium">Chain receipt mismatch recorded</div>
+                            <ul className="list-disc ml-5 mt-1">
+                                {result.mismatch_notes.map((note) => <li key={note}>{note}</li>)}
+                            </ul>
+                            <div className="mt-1 text-amber-200/80">{result.mismatch_notice}</div>
+                        </div>
+                    )}
+
                     {result.total_blocks > 0 && (
                         <div className="overflow-x-auto">
                             <table className="w-full text-sm border-collapse">
@@ -206,6 +220,7 @@ export default function ChainVerificationTab({ caseId, onNavigateToBlock }: Chai
                                                 </td>
                                                 <td className="py-2 pr-4 text-gray-300">
                                                     {row.source}{row.is_amendment ? ` (amends ${row.amends_sequence || '?'})` : ''}
+                                                    {row.mismatch_record && <span className="ml-2 text-amber-400 font-medium">Mismatch record</span>}
                                                 </td>
                                                 <td className="py-2 pr-4 text-gray-400 text-xs whitespace-nowrap">
                                                     {row.committed_at}

@@ -43,6 +43,14 @@ func passLimits(noteCount, v1Notes int, hasReceipt bool) string {
   attachments/index.json, and that list is not signed either.
 `, v1Notes)
 	}
+	b.WriteString(`- What happened before a "chain receipt mismatch record". If the examiner
+  kept adding notes after the chain receipt stopped matching the case (for
+  example because notes had been removed), the app writes a note headed
+  CHAIN RECEIPT MISMATCH RECORD with what it found and the examiner's
+  explanation. The result stays VERIFIED, and the checker names such notes
+  right under the result. Read them: the check cannot show what was removed
+  before one. The heading is note text, so it shows what the note says.
+`)
 	return b.String()
 }
 

@@ -84,6 +84,11 @@ type BlockResult struct {
 	// chain receipt names as the head. Empty when the note's fields are not
 	// in a form that can be hashed.
 	RecordHash string
+	// MismatchRecord is true when the note's text is headed as a chain
+	// receipt mismatch record, and MismatchFinding is its finding line.
+	// Set only for a note whose text matches its signed hash.
+	MismatchRecord  bool
+	MismatchFinding string
 }
 
 // Result is the whole-chain outcome.
@@ -258,6 +263,9 @@ func ChainWithImages(blocks []models.NoteBlock, pubKey ed25519.PublicKey, decryp
 		}
 		if b.EvidenceItemID != nil {
 			it.result.EvidenceItemID = *b.EvidenceItemID
+		}
+		if check.Decrypted && check.HashValid {
+			it.result.MismatchFinding, it.result.MismatchRecord = MismatchFinding(plaintext)
 		}
 		items[i] = it
 	}

@@ -121,6 +121,9 @@ type Report struct {
 	// OutsideReceipts for each receipt file given with -receipt.
 	Receipt         ReceiptReport
 	OutsideReceipts []ReceiptReport
+	// MismatchNotes has one sentence for each note headed as a chain receipt
+	// mismatch record. They do not change the verdict.
+	MismatchNotes []string
 
 	// V1Notes and V2Notes count the notes by signing payload version. What
 	// a pass does not show differs between them.
@@ -196,6 +199,11 @@ func (r *Report) Limits() []string {
 			fmt.Sprintf("Which evidence item an older note is filed under. %d of the notes were signed under payload version 1, which covers a note's text, time, id and the text of the note before it, not the item it was filed against.", r.V1Notes),
 			"Images in older notes. A version 1 note signs its text, not the pictures it refers to. Their image files are compared only with the export's own list, which is not signed.",
 		)
+	}
+	if len(r.MismatchNotes) > 0 {
+		out = append(out, "What happened before a chain receipt mismatch record. The export holds a note saying the examiner continued after the chain receipt stopped matching the case. Notes may have been removed before that note was written, and this check cannot show which or how many. Ask the examiner about it.")
+	} else {
+		out = append(out, "A chain receipt mismatch record typed differently. When the examiner continues after the chain receipt stops matching the case, the app writes a note headed CHAIN RECEIPT MISMATCH RECORD, and this report names such notes under the result. None was found. Only the exact heading is looked for.")
 	}
 	out = append(out,
 		"Everything else in the export. The audit log, tasks, timeline, case facts, indicators, chain of custody entries, case details and the PDF report are not signed.",
@@ -350,6 +358,9 @@ func Check(opts Options) (*Report, error) {
 	res := rep.judge(recs, files, cf.Blocks, cf.CaseID, checkKey)
 	rep.checkImages(root)
 	rep.checkReceipts(root, opts.ReceiptFiles, cf.CaseID, checkKey, res)
+	for _, n := range res.MismatchNotes() {
+		rep.MismatchNotes = append(rep.MismatchNotes, clean(n, 500))
+	}
 	rep.conclude()
 	return rep, nil
 }

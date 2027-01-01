@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"dfnotes-go/internal/keyfile"
+	"dfnotes-go/internal/verify"
 )
 
 // Text renders the report as plain text, for the terminal and for the saved
@@ -19,6 +20,14 @@ func (r *Report) Text() string {
 	line("=======================")
 	line("Result: %s", r.Verdict)
 	wrap(&b, r.Summary, "")
+	if len(r.MismatchNotes) > 0 {
+		line("")
+		line("CHAIN RECEIPT MISMATCH RECORDED")
+		for _, n := range r.MismatchNotes {
+			wrap(&b, n, "- ")
+		}
+		wrap(&b, verify.MismatchRecordsNotice, "")
+	}
 	line("")
 	line("Checked at:      %s", r.CheckedAt)
 	line("Checker version: %s", r.CheckerVersion)

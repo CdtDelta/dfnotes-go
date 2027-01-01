@@ -109,6 +109,24 @@ After it the receipt matches again. The record is evidence that the examiner saw
 acknowledged a mismatch at that point; it is note text, so it is as trustworthy as any
 other signed note and no more.
 
+A mismatch record does not change a result: the chain after it is intact and the
+checker says VERIFIED. So that it is not missed, every place that shows a result names
+it next to the result, with what its finding line says: the Chain Verification tab,
+the Chain Verification section of the PDF report (which then does not say "No
+anomalies detected"), and the checker's report and result window, under the heading
+"CHAIN RECEIPT MISMATCH RECORDED". A reviewer who sees it should read the note and ask
+the examiner about it, because notes may have been removed before it and no check can
+show which. The record is recognised by its heading, the first line of the signed note
+text. Anyone can type that heading into a note, so what is shown is what the note
+says, not proof of who wrote it, and a record typed with a different heading is not
+picked out.
+
+Recording a mismatch is possible when the receipt is the only thing that disagrees:
+notes gone from the end, or the receipt itself removed or altered. When a note is
+missing from inside the case, or the last note is damaged, the chain itself is broken.
+The app then refuses both the commit and the mismatch record, and says so. The only
+way to continue that case is to restore a backup taken before the damage.
+
 The notes alone cannot show that the newest ones were removed: a chain that simply
 ends earlier still verifies. The receipt closes that, within limits set out under
 "What a VERIFIED result does not show".

@@ -900,6 +900,20 @@ const helpSections: HelpSection[] = [
                     <li><strong>Record the mismatch and continue.</strong> Enter an explanation (required) and the app commits a signed Master Notes entry headed "CHAIN RECEIPT MISMATCH RECORD" with the finding, the number of notes in the case and your explanation. The entry is part of the chain and cannot be removed. Notes after it are covered by a new receipt. It does not show what, if anything, was removed.</li>
                 </ul>
                 <p>
+                    A recorded mismatch does not turn a result red: the chain after it is intact. So that
+                    it is not missed, the Chain Verification tab, the PDF report and the dfnotes-verify
+                    checker each name the entry next to the result, under "Chain receipt mismatch
+                    recorded", with what its finding says. The entry is recognised by its heading, which
+                    is note text, so what is shown is what the note says.
+                </p>
+                <p>
+                    Recording is only possible when the receipt is what disagrees: notes gone from the
+                    end, or the receipt removed or altered. If a note is missing from inside the case, or
+                    the last note is damaged, the chain itself is broken. The app then refuses both the
+                    note and the mismatch record. The only way to continue that case is to restore a
+                    backup taken before the damage.
+                </p>
+                <p>
                     A case whose notes were all committed before v0.15.0 has no receipt yet and takes its
                     first new note without this check.
                 </p>

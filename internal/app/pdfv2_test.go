@@ -11,11 +11,9 @@ import (
 	"dfnotes-go/internal/verify"
 )
 
-// The PDF report of a case with version 2 notes, an amendment and a receipt
-// is generated without error. Set DFNOTES_PDF_OUT to keep the file for a
-// look at the layout.
-func TestPDFOfV2CaseIsGenerated(t *testing.T) {
-	fx := newV2Fixture(t)
+// pdfOf builds the case report for the fixture's case as it is now.
+func pdfOf(t *testing.T, fx *v2Fixture) []byte {
+	t.Helper()
 	a, ctx, caseID := fx.a, fx.a.ctx, fx.caseID
 	caseData, err := a.caseService.GetCase(ctx, caseID)
 	if err != nil {
@@ -43,7 +41,7 @@ func TestPDFOfV2CaseIsGenerated(t *testing.T) {
 		s, err := a.noteService.DecryptBlockContent(caseID, ct)
 		return []byte(s), err
 	}
-	build := func() []byte {
+	{
 		res := verify.ChainWithImages(raw, ed25519.PublicKey(user.PublicKey), decrypt, images)
 		res.ApplyReceipt(a.noteService.ReceiptCheck(ctx, caseID, raw)(res))
 		out, err := exportpdf.GenerateCasePDF(exportpdf.PDFRequest{
@@ -57,6 +55,15 @@ func TestPDFOfV2CaseIsGenerated(t *testing.T) {
 		}
 		return out
 	}
+}
+
+// The PDF report of a case with version 2 notes, an amendment and a receipt
+// is generated without error. Set DFNOTES_PDF_OUT to keep the file for a
+// look at the layout.
+func TestPDFOfV2CaseIsGenerated(t *testing.T) {
+	fx := newV2Fixture(t)
+	caseID := fx.caseID
+	build := func() []byte { return pdfOf(t, fx) }
 	good := build()
 	if len(good) < 1000 {
 		t.Fatalf("PDF is %d bytes", len(good))

@@ -866,6 +866,17 @@ func BuildChainVerificationSection(p *fpdf.Fpdf, result verify.Result, keyFinger
 		p.SetX(marginLeft)
 		p.MultiCell(bodyWidth, lineHeight, line, "", "L", false)
 	}
+	mismatchNotes := result.MismatchNotes()
+	if len(mismatchNotes) > 0 {
+		p.Ln(2)
+		p.SetTextColor(170, 90, 0)
+		for _, note := range mismatchNotes {
+			p.SetX(marginLeft)
+			p.MultiCell(bodyWidth, lineHeight, "Chain receipt mismatch recorded: "+note, "", "L", false)
+		}
+		p.SetX(marginLeft)
+		p.MultiCell(bodyWidth, lineHeight, verify.MismatchRecordsNotice, "", "L", false)
+	}
 	p.Ln(4)
 	p.SetFont("DejaVu", "", fontSizeBody)
 	p.SetTextColor(30, 30, 30)
@@ -979,6 +990,10 @@ func BuildChainVerificationSection(p *fpdf.Fpdf, result verify.Result, keyFinger
 			p.SetX(marginLeft)
 			p.MultiCell(bodyWidth, lineHeight, line, "", "L", false)
 		}
+	} else if len(mismatchNotes) > 0 {
+		p.SetTextColor(170, 90, 0)
+		p.SetX(marginLeft)
+		p.MultiCell(bodyWidth, lineHeight, fmt.Sprintf("No block failed verification, but %d chain receipt mismatch record(s) are in this case. See the top of this section and read the note(s) named there.", len(mismatchNotes)), "", "L", false)
 	} else {
 		p.SetTextColor(30, 30, 30)
 		p.SetX(marginLeft)

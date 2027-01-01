@@ -335,7 +335,7 @@ func (e *ReceiptMismatchError) Error() string {
 
 // MismatchRecordHeading is the first line of the note RecordReceiptMismatch
 // commits.
-const MismatchRecordHeading = "CHAIN RECEIPT MISMATCH RECORD"
+const MismatchRecordHeading = verify.MismatchRecordHeading
 
 // CommitNote signs and stores a note. It refuses with a
 // *ReceiptMismatchError when the stored chain receipt does not match the
@@ -366,6 +366,10 @@ func (s *NoteService) RecordReceiptMismatch(ctx context.Context, caseID, explana
 	}
 	return s.commitNote(ctx, CommitNoteRequest{CaseID: caseID, Content: "pending"}, record)
 }
+
+// restoreToContinue ends the messages for damage that neither Commit Note
+// nor a mismatch record can continue past.
+const restoreToContinue = "This cannot be continued by recording a mismatch: restore a backup taken before the damage (Help > Backup), then re-enter any notes written since."
 
 // commitNote does the work of CommitNote. mismatchRecord is nil for an
 // ordinary note; otherwise the stored receipt must be failing and the
@@ -442,11 +446,11 @@ func (s *NoteService) commitNote(ctx context.Context, req CommitNoteRequest, mis
 		last := chain[n-1]
 		prevRecordHash = verify.RecordHashOf(last)
 		if prevRecordHash == "" {
-			return nil, errors.New("the last note in this case is damaged; run Verify Chain before adding notes")
+			return nil, errors.New("the last note in this case is damaged, so no note can be added after it. Run Verify Chain to see what it found. " + restoreToContinue)
 		}
 		sequence = last.Sequence + 1
 		if last.Sequence != n {
-			return nil, errors.New("the notes in this case are out of order; run Verify Chain before adding notes")
+			return nil, fmt.Errorf("a note is missing from inside this case or its notes are out of order (it holds %d notes and the last one is numbered %d), so no note can be added. Run Verify Chain to see where. "+restoreToContinue, n, last.Sequence)
 		}
 	}
 

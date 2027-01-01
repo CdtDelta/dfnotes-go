@@ -120,6 +120,9 @@ func Records(recs []Record, pubKey ed25519.PublicKey) Result {
 				it.check.Decrypted = true
 				it.check.HashChecked = true
 				it.check.HashValid = crypto.HashContent(r.Content) == r.ContentHash
+				if it.check.HashValid {
+					it.result.MismatchFinding, it.result.MismatchRecord = MismatchFinding([]byte(r.Content))
+				}
 			}
 			if r.PayloadVersion == PayloadV2 && it.check.SignatureValid && it.check.HashValid {
 				if p := imageProblem(r.Content, r.AttachmentsManifest, r.Images); p != "" {

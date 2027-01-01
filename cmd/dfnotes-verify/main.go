@@ -188,6 +188,17 @@ func summary(rep *exportcheck.Report) string {
 	if rep.ExportKeyFingerprint != "" && (rep.UsedKey == nil || rep.UsedKey.Fingerprint != rep.ExportKeyFingerprint) {
 		fmt.Fprintf(&b, "\nKey inside the export:\n%s\n", keyfile.Display(rep.ExportKeyFingerprint))
 	}
+	if len(rep.MismatchNotes) > 0 {
+		b.WriteString("\nCHAIN RECEIPT MISMATCH RECORDED\n")
+		for i, n := range rep.MismatchNotes {
+			if i == 3 {
+				fmt.Fprintf(&b, "(%d more in the full report)\n", len(rep.MismatchNotes)-3)
+				break
+			}
+			fmt.Fprintf(&b, "- %s\n", n)
+		}
+		b.WriteString("Notes may have been removed before it. See the full report.\n")
+	}
 	const show = 4
 	for i, p := range rep.Problems {
 		if i == show {
