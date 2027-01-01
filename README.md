@@ -310,18 +310,7 @@ build/bin/dfnotes-go
 
 ### v0.15.1 (2027-01-01)
 
-**Case export finds 7-Zip**
-- Case export failed on Windows with "7z binary not found" even with 7-Zip installed, because the 7-Zip installer does not add its folder to PATH and the app only looked there. The app now looks in the usual install folders first (Windows: `C:\Program Files\7-Zip`; macOS: Homebrew and MacPorts, which an app opened from Finder does not have on its PATH; Linux: `/usr/bin`, `/usr/local/bin`), then on PATH. It also accepts `7zz`, the name 7-Zip's own Linux and macOS builds use
-- When 7-Zip is missing, the message says what to install on the system the app is running on
-- On Windows no console window opens while the archive is written
-
-**Program details**
-- The Windows program file now carries real version details (product, version, company, copyright) instead of placeholders, and the macOS app bundle the real version
-
-**Documentation**
-- Help and VERIFICATION.md said a mismatch record is refused whenever the last note is damaged. It is refused when the last note cannot be read at all; a last note that was altered but is still readable shows as TAMPERED, and a record can be added after it
-
-### v0.15.0 (2027-01-01)
+v0.15.0 was not published as a release. Everything prepared for it is part of v0.15.1, which is why the text and messages say "v0.15.0 or later".
 
 **Integrity model: signing payload version 2**
 - New notes are signed over twelve fields instead of four: case, note id, note number, commit time, author, evidence item, amended note, reason hash, text hash, image list hash and the hash of the whole previous record (payload and signature). Moving a note to another evidence item or case, renumbering it, or swapping an image now breaks its signature
@@ -352,6 +341,16 @@ build/bin/dfnotes-go
 - Release builds no longer carry a "modified" build marker
 - The app refuses to open a database written by a newer version
 
+**Case export finds 7-Zip**
+- Case export failed on Windows with "7z binary not found" even with 7-Zip installed, because the 7-Zip installer does not add its folder to PATH and the app only looked there. The app now looks in the usual install folders first (Windows: `C:\Program Files\7-Zip`; macOS: Homebrew and MacPorts, which an app opened from Finder does not have on its PATH; Linux: `/usr/bin`, `/usr/local/bin`), then on PATH. It also accepts `7zz`, the name 7-Zip's own Linux and macOS builds use
+- When 7-Zip is missing, the message says what to install on the system the app is running on
+- On Windows no console window opens while the archive is written
+
+**Program details**
+- The Windows program file now carries real version details (product, version, company, copyright) instead of placeholders, and the macOS app bundle the real version
+
+**Documentation**
+- Help and VERIFICATION.md said a mismatch record is refused whenever the last note is damaged. It is refused when the last note cannot be read at all; a last note that was altered but is still readable shows as TAMPERED, and a record can be added after it
 
 ### v0.14.8 (2027-01-01)
 
