@@ -326,16 +326,22 @@ func TestLockedCaseRefusesSingleRecords(t *testing.T) {
 			_, err := a.UpdateTimelineEntry(models.UpdateTimelineEntryRequest{EntryID: entry.EntryID})
 			return err
 		},
-		"DeleteTimelineEntry": func() error { return a.DeleteTimelineEntry(entry.EntryID) },
-		"UpdateTaskStatus":    func() error { return a.UpdateTaskStatus(task.TaskID, "complete") },
-		"UpdateTask":          func() error { return a.UpdateTask(task.TaskID, "x", "", nil) },
-		"DeleteTask":          func() error { return a.DeleteTask(task.TaskID) },
-		"LinkNoteToTask":      func() error { return a.LinkNoteToTask(task.TaskID, note.BlockID) },
-		"UnlinkNoteFromTask":  func() error { return a.UnlinkNoteFromTask(task.TaskID, note.BlockID) },
-		"ListNotes":           func() error { _, err := a.ListNotes(caseID); return err },
-		"ListEvidenceNotes":   func() error { _, err := a.ListEvidenceNotes(caseID, ev.EvidenceItemID); return err },
-		"GetAttachment":       func() error { _, err := a.GetAttachment(caseID, "0a1b2c3d-1111-2222-3333-444455556666"); return err },
-		"SaveAttachment":      func() error { _, err := a.SaveAttachment(services.SaveAttachmentRequest{CaseID: caseID}); return err },
+		"DeleteTimelineEntry":   func() error { return a.DeleteTimelineEntry(entry.EntryID) },
+		"UpdateTaskStatus":      func() error { return a.UpdateTaskStatus(task.TaskID, "complete") },
+		"UpdateTask":            func() error { return a.UpdateTask(task.TaskID, "x", "", nil) },
+		"DeleteTask":            func() error { return a.DeleteTask(task.TaskID) },
+		"LinkNoteToTask":        func() error { return a.LinkNoteToTask(task.TaskID, note.BlockID) },
+		"UnlinkNoteFromTask":    func() error { return a.UnlinkNoteFromTask(task.TaskID, note.BlockID) },
+		"ListNotes":             func() error { _, err := a.ListNotes(caseID); return err },
+		"ListEvidenceNotes":     func() error { _, err := a.ListEvidenceNotes(caseID, ev.EvidenceItemID); return err },
+		"GetAttachment":         func() error { _, err := a.GetAttachment(caseID, "0a1b2c3d-1111-2222-3333-444455556666"); return err },
+		"SaveAttachment":        func() error { _, err := a.SaveAttachment(services.SaveAttachmentRequest{CaseID: caseID}); return err },
+		"SaveChainReceipt":      func() error { _, err := a.SaveChainReceipt(caseID); return err },
+		"CheckChainReceipt":     func() error { _, err := a.CheckChainReceipt(caseID); return err },
+		"RecordReceiptMismatch": func() error { _, err := a.RecordReceiptMismatch(caseID, "why"); return err },
+		"SaveAmendDraft":        func() error { return a.SaveAmendDraft(caseID, note.BlockID, "r", "t") },
+		"GetAmendDraft":         func() error { _, err := a.GetAmendDraft(caseID, note.BlockID); return err },
+		"DiscardAmendDraft":     func() error { return a.DiscardAmendDraft(caseID, note.BlockID) },
 	}
 
 	if err := a.LockCase(caseID); err != nil {

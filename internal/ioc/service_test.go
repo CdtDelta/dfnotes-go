@@ -66,8 +66,9 @@ func newFixtureDB(t *testing.T) *database.DB {
 		id string
 		ev any
 	}{{"b1", "ev-1"}, {"b2", nil}, {"b3", nil}} {
-		exec(t, db, `INSERT INTO note_blocks (block_id, case_id, evidence_item_id, content_hash, prev_hash, signature, encrypted_body, author_id, created_at)
-			VALUES (?, ?, ?, 'h', 'p', x'00', x'00', ?, ?)`, b.id, testCaseID, b.ev, testUserID, ts)
+		exec(t, db, `INSERT INTO note_blocks (block_id, case_id, evidence_item_id, content_hash, prev_hash, signature, encrypted_body, author_id, created_at, payload_version, sequence)
+			VALUES (?1, ?2, ?3, 'h', 'p', x'00', x'00', ?4, ?5, 2,
+			        (SELECT COALESCE(MAX(sequence), 0) + 1 FROM note_blocks WHERE case_id = ?2))`, b.id, testCaseID, b.ev, testUserID, ts)
 	}
 	return db
 }

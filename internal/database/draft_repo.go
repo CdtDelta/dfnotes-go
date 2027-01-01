@@ -73,6 +73,31 @@ func (r *DraftRepo) Get(ctx context.Context, caseID, evidenceItemID string) ([]b
 	return body, at, nil
 }
 
+// ListWithPrefix returns the key and save time of every draft of a case
+// whose key starts with prefix. Nothing is decrypted.
+func (r *DraftRepo) ListWithPrefix(ctx context.Context, caseID, prefix string) (map[string]time.Time, error) {
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT evidence_item_id, updated_at FROM note_drafts WHERE case_id = ? AND substr(evidence_item_id, 1, ?) = ?`,
+		caseID, len(prefix), prefix)
+	if err != nil {
+		return nil, wrapError(err)
+	}
+	defer rows.Close()
+	out := map[string]time.Time{}
+	for rows.Next() {
+		var key, updatedAt string
+		if err := rows.Scan(&key, &updatedAt); err != nil {
+			return nil, wrapError(err)
+		}
+		at, err := ParseTime(updatedAt)
+		if err != nil {
+			return nil, err
+		}
+		out[key] = at
+	}
+	return out, wrapError(rows.Err())
+}
+
 // Delete removes the draft for one editor. Deleting a draft that does not
 // exist is not an error.
 func (r *DraftRepo) Delete(ctx context.Context, caseID, evidenceItemID string) error {

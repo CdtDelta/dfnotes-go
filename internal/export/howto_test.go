@@ -9,8 +9,19 @@ import (
 
 func TestHowToVerify(t *testing.T) {
 	pub := bytes.Repeat([]byte{7}, 32)
-	text := buildHowToVerify("IR-1", "2026-12-31T11:00:00Z", pub, 12)
-	for _, want := range []string{"HOW TO VERIFY THIS EXPORT", "SEPARATELY", ReleasesURL, "SHA256SUMS.txt", "Notes in this export: 12", "removed from the END", verifyExample} {
+	old := buildHowToVerify("IR-1", "2026-12-31T11:00:00Z", pub, 12, 12, false)
+	for _, want := range []string{"removed from the END", "no chain receipt", "12 of the notes were signed by a version before 0.15.0"} {
+		if !strings.Contains(old, want) {
+			t.Errorf("guide for an export of older notes lacks %q", want)
+		}
+	}
+	text := buildHowToVerify("IR-1", "2026-12-31T11:00:00Z", pub, 12, 0, true)
+	for _, bad := range []string{"removed from the END", "signed by a version before"} {
+		if strings.Contains(text, bad) {
+			t.Errorf("guide for an export of new notes still says %q", bad)
+		}
+	}
+	for _, want := range []string{"HOW TO VERIFY THIS EXPORT", "SEPARATELY", ReleasesURL, "SHA256SUMS.txt", "Notes in this export: 12", "chain_receipt.json", "-receipt RECEIPTFILE", "Chain of custody entries", verifyExample} {
 		if !strings.Contains(text, want) {
 			t.Errorf("guide lacks %q", want[:min(len(want), 40)])
 		}

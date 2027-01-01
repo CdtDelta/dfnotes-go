@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DiscardNoteDraft, GetNoteDraft, SaveNoteDraft } from '../../wailsjs/go/app/App';
 
 // Unsaved note text is saved as an encrypted draft so that locking the app,
@@ -66,11 +66,33 @@ function errorText(err: unknown): string {
     return err instanceof Error ? err.message : String(err);
 }
 
+/** Where one editor's draft is kept. All three talk to the backend. */
+export interface DraftStore {
+    /** The stored draft, or null when there is none. */
+    load: () => Promise<{ content: string; updated_at: string } | null>;
+    /** Stores the text. Empty text removes the draft. */
+    save: (text: string) => Promise<void>;
+    discard: () => Promise<void>;
+}
+
 /**
  * Editor text for one note editor, backed by an encrypted draft.
  * evidenceItemId is '' for Master Notes.
  */
 export function useNoteDraft(caseId: string, evidenceItemId: string): NoteDraftState {
+    const store = useMemo<DraftStore>(() => ({
+        load: () => GetNoteDraft(caseId, evidenceItemId).then((d) => (d && d.content ? d : null)),
+        save: (text) => SaveNoteDraft(caseId, evidenceItemId, text),
+        discard: () => DiscardNoteDraft(caseId, evidenceItemId),
+    }), [caseId, evidenceItemId]);
+    return useDraft(store);
+}
+
+/**
+ * The draft behaviour itself, for any editor whose unsaved text is one
+ * string. The store must be stable (useMemo) for the life of the editor.
+ */
+export function useDraft(store: DraftStore): NoteDraftState {
     const [content, setContentState] = useState('');
     const [savedAt, setSavedAt] = useState('');
     const [saveError, setSaveError] = useState('');
@@ -101,7 +123,7 @@ export function useNoteDraft(caseId: string, evidenceItemId: string): NoteDraftS
         if (blocked.current) return false;
         if (paused.current) return true;
         try {
-            const sent = SaveNoteDraft(caseId, evidenceItemId, text);
+            const sent = store.save(text);
             inFlight.add(sent);
             try {
                 await sent;
@@ -119,12 +141,12 @@ export function useNoteDraft(caseId: string, evidenceItemId: string): NoteDraftS
             if (mounted.current) setSaveError(errorText(err));
             return false;
         }
-    }, [caseId, evidenceItemId]);
+    }, [store]);
 
     // Load the draft for this editor. Text typed before it arrives wins.
     useEffect(() => {
         let cancelled = false;
-        GetNoteDraft(caseId, evidenceItemId)
+        store.load()
             .then((draft) => {
                 if (cancelled) return;
                 blocked.current = false;
@@ -146,7 +168,7 @@ export function useNoteDraft(caseId: string, evidenceItemId: string): NoteDraftS
         return () => {
             cancelled = true;
         };
-    }, [caseId, evidenceItemId, loadAttempt]);
+    }, [store, loadAttempt]);
 
     // Save when the editor goes away (another tab, another case), and take
     // part in flushAllDrafts while it is on screen.
@@ -192,11 +214,11 @@ export function useNoteDraft(caseId: string, evidenceItemId: string): NoteDraftS
 
     const discard = useCallback(async () => {
         clearTimer();
-        await DiscardNoteDraft(caseId, evidenceItemId);
+        await store.discard();
         blocked.current = false;
         if (mounted.current) setLoadError('');
         reset();
-    }, [caseId, evidenceItemId]);
+    }, [store]);
 
     const beginCommit = useCallback(() => {
         paused.current = true;

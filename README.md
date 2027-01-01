@@ -1,6 +1,6 @@
 # dfnotes-go
 
-**Version 0.14.8**
+**Version 0.15.0**
 
 A cross-platform desktop application for recording and managing case notes during digital forensic investigations. Built with Go (Wails v2) and React, dfnotes-go provides a structured, tamper-evident note-taking system with a verifiable chain of custody for all entries.
 
@@ -41,9 +41,10 @@ Beyond integrity, it handles the practical side of forensic case work:
 - Markdown editor with live preview; formatted text and tables pasted from a browser or document convert to Markdown
 - Notes render as Markdown only: HTML tags display as literal text, links are not clickable (evidence links excepted), and only attached images display. A single line break joins lines; use a blank line or a bulleted list to keep them separate
 - Block commit workflow: write, preview, commit -- committed blocks are read-only and tamper-evident
-- To correct a committed note, commit a new note that names the note it corrects. A linked amendment workflow is planned and not yet available
+- To correct a committed note, use **Amend** on it: you give a reason and the corrected text, and a new signed note is committed that names the note it amends. The original stays unchanged and visible, and shows that it was amended, when, and by which note. An amendment cannot be undone or edited; amend the original again to correct it further. The reason and text typed in the Amend dialog are kept as an encrypted draft until you commit or discard them, like the text of a note editor
 - Unsaved note text is kept as an encrypted draft, saved a few seconds after you stop typing, at least every 10 seconds while you keep typing, and when you lock, leave the case or quit, so locking the app or a crash does not lose it. A draft is not a note: it is not signed, chained, exported or included in reports, and it is removed when you commit or discard it
-- Global hash chain per case: every committed block chains to the last saved block, regardless of which tab it came from or what the system clock says
+- Global hash chain per case: every committed block chains to the last saved block, regardless of which tab it came from or what the system clock says. Each note carries its number in the case
+- Images in a note are part of what is signed. A note cannot be committed while an image it names is missing, and an image that no longer matches is not drawn: the note shows a notice in its place
 
 ### Evidence Management
 - Evidence item registration with type, acquisition hash, status
@@ -148,7 +149,8 @@ Beyond integrity, it handles the practical side of forensic case work:
   - `tasks.json` -- all tasks with status, evidence item, and linked block references
   - `attachments/` -- the images the notes reference, one file per attachment named by its id, plus `index.json` (original file name, type, size, SHA-256, and the blocks that reference each image). Note files are not rewritten: a note's `attachment:<id>` reference matches the file named `<id>`
   - `audit_log.json` -- the case's audit log entries, oldest first (not signed)
-  - `chain_verification.json` -- full hash chain with per-block verification results (content hash, previous-block hash, commit timestamp, block id, base64 signature, verdict, and detail) and top-level `chain_intact` flag; contains all fields needed for independent re-verification
+  - `chain_verification.json` -- full hash chain with every signed field of each note, its signature and the app's own results (format_version 3); contains all fields needed for independent re-verification
+  - `chain_receipt.json` -- the signed chain receipt: how many notes the case holds and which note is last. Present when the case has at least one note committed by v0.15.0 or later
 - JSON files carry a per-file `format_version`; a file without one is version 1
 - The database is not part of the archive. It holds every case in the installation, so the archive carries this case's records as plain files instead. To reopen a case in dfnotes-go, use the original database or a backup
 - The archive password is passed to 7z on standard input on Linux and macOS, not on the command line
@@ -192,7 +194,7 @@ Beyond integrity, it handles the practical side of forensic case work:
 
 A backup is a copy of the database, so the same split applies to it. Anyone who can read the database file or a backup can read the second list without any password. Keep the database and its backups on an encrypted disk (BitLocker, FileVault, LUKS).
 
-**Tamper-evident:** committed note blocks only. Chain of custody entries, evidence item details (including the acquisition hash), timeline entries, case facts, tasks, indicators and the audit log are ordinary database records. They are not hashed, signed or chained, and a change made directly in the database file would not be detected. Record anything that must be defensible in a committed note.
+**Tamper-evident:** committed note blocks only: their text, time, number, author, evidence item, images and amendment links (notes committed before v0.15.0: text, time, id and order only). **Chain of custody entries are not signed.** Chain of custody entries, evidence item details (including the acquisition hash), timeline entries, case facts, tasks, indicators and the audit log are ordinary database records. They are not hashed, signed or chained, and a change made directly in the database file would not be detected. Record anything that must be defensible in a committed note.
 
 **Two-factor** protects logging in through the app. It does not add protection to a copied database file: the note encryption depends on your password alone. Recovery codes let you log in without your authenticator; store them as carefully as the password.
 
@@ -202,22 +204,41 @@ A backup is a copy of the database, so the same split applies to it. Anyone who 
 
 ### Chain Verification
 - Button-triggered integrity check from the Chain Verification tab (far right of the tab bar)
-- Decrypts each block, recomputes its SHA-256 content hash, and verifies the Ed25519 signature over the canonical payload (content hash, previous-block hash, commit timestamp, and block id, joined by ASCII Unit Separator 0x1F)
-- Confirms each block's chain link to its predecessor
-- Verdict banner plus a per-block table in chain order; failed rows highlighted; click any row to navigate directly to that block
-- Per-block verdicts: VERIFIED; TAMPERED with reason (decryption failed, content hash mismatch, signature invalid); CHAIN BREAK with detail (chains to altered block N, does not chain to prior block)
+- Decrypts each note, recomputes its SHA-256 content hash, and verifies the Ed25519 signature over the signed payload
+- Notes committed by v0.15.0 and later are signed under **payload version 2**: the signature covers the case, the note's number, commit time, author, evidence item, any amended note and the reason, the text, the images, and the whole previous record. Notes committed earlier stay under payload version 1 (text hash, previous text hash, commit time, block id) and are never re-signed. The table shows each note's version
+- Confirms each note's chain link and number, that no version 1 note follows a version 2 note, that images match, and that amendments point at an earlier original note under the same evidence item
+- Verdict banner plus a per-note table in chain order; failed rows highlighted; click any row to navigate directly to that note
+- Per-note verdicts: VERIFIED; TAMPERED with reason; CHAIN BREAK with detail
 - Each run is logged as a VERIFY audit entry
-- The same engine drives the live note badges, the Chain Verification tab, the 7z export chain_verification.json, and the PDF chain verification section -- all surfaces use identical logic
+- The same engine drives the live note badges, the Chain Verification tab, the 7z export chain_verification.json, the PDF chain verification section and dfnotes-verify
+
+### Chain Receipt
+- Every time a note is committed the app also signs a **chain receipt**: the case held N notes at this time and this was the last one. It is what lets a check notice that the newest notes were removed, which the notes alone cannot show
+- The receipt is kept in the database, checked on every verification, and written into every case export automatically. Nothing to do for that
+- **Save Chain Receipt** (Chain Verification tab) saves a copy as a small JSON file. Keep it outside the database: with the case file, in your evidence system, or send it to the other party. It holds nothing secret
+- **Check Against Receipt** compares the case with a receipt file saved earlier and says whether every note that existed then is still there
+- **Commit Note checks the receipt first.** If the stored receipt does not match the notes in the case, the note or amendment is refused and nothing is written; committing would sign a new receipt over the case as it is and the mismatch would stop showing. Restore a backup in which the case verifies, or choose **Record the mismatch and continue**: with a required explanation, the app commits a signed Master Notes entry stating the finding, and the case takes notes again. The entry stays in the chain for good, and the Chain Verification tab, the PDF report and the checker name it next to the result. When a note is missing from inside the case the chain itself is broken: neither a note nor a mismatch record is accepted, and restoring a backup is the only way to continue
+- Limits: the receipt is signed with the same key as the notes, so it protects against someone without your login. Only a copy saved outside the database protects against notes being removed and a new receipt written. Notes added and removed between two saved receipts are not caught
+- A case whose notes were all committed before v0.15.0 gets its first receipt with the next note
+- In an upgraded case, if every note committed since the upgrade were removed together with the receipt, what is left is the older notes with no receipt, which is also how a case looks before its first new note. Only a receipt saved outside the database shows that. Save one after the first note you commit in an upgraded case
 
 ### Public Key Export and Independent Checking
 - Settings > Security shows the fingerprint (SHA-256) of your signing key and has an **Export Public Key** button. It saves `dfnotes-public-key-<first 8 of the fingerprint>.json`, which holds the public key only
 - Give the key file to whoever needs to check your exports, separately from the export itself, and tell them the fingerprint by phone or in person
-- The recipient checks an extracted export with `dfnotes-verify`, a separate single-file program on the release page for Linux, Windows and macOS. Double-click it and pick the folder and the key file, or run `dfnotes-verify -key KEYFILE EXPORT_FOLDER`
-- Results: **VERIFIED** (every note signed with the key in the key file, unchanged, chain unbroken), **FAILED** (with the notes and reasons), or **NOT VERIFIED** (no key file given)
+- The recipient checks an extracted export with `dfnotes-verify`, a separate single-file program on the release page for Linux, Windows and macOS. Double-click it and pick the folder and the key file, or run `dfnotes-verify -key KEYFILE EXPORT_FOLDER`. Add `-receipt FILE` to also check a chain receipt you gave them earlier
+- The recipient needs dfnotes-verify v0.15.0 or later for exports written by v0.15.0; an older checker refuses the newer format
+- Results: **VERIFIED** (every note signed with the key in the key file, text and images unchanged, chain unbroken, receipt matches), **FAILED** (with the notes and reasons), or **NOT VERIFIED** (no key file given)
 - The checker uses the same verification code as the Chain Verification tab, only reads, and never trusts the key written inside the export
 - The fingerprint is also printed in the PDF report's Chain Verification section and written into each export
-- A pass does not show everything: notes removed from the end of a case, the evidence item a note is filed under, images, and the other files in the export are not covered by the signatures. The report lists these limits every time
+- A pass does not show everything: notes removed before a receipt was written, the evidence item and images of notes signed before v0.15.0, chain of custody entries, and the other files in the export are not covered. The report lists the limits that apply every time
 - See [VERIFICATION.md](VERIFICATION.md) for the formats and a short Python script that repeats the check
+
+### Upgrading from an earlier version
+- Back up the database, install the new version and open the database as usual. There is no need to start fresh: a database from any earlier version upgrades in place, and all schema changes a database has missed are applied in order. The app also makes its own copy of the database before it changes the schema
+- Existing notes are not changed or re-signed and keep verifying under the rules they were signed with. Each gets a note number from the order it was saved in. Notes you commit from now on are signed under payload version 2
+- The upgrade is one way. After v0.15.0 has opened a database, earlier versions can still open and read it but cannot add notes to it (the database refuses and says to use v0.15.0 or later). To go back, restore the backup
+- Earlier versions reading an upgraded database show every note committed by v0.15.0 or later as Unverified, and their Chain Verification reports those notes as TAMPERED (signature invalid), because they do not know the new signing format. Nothing is damaged: open the database in v0.15.0 or later and the notes verify
+- v0.15.0 and later refuse to open a database written by a newer version than themselves
 
 ### User Guide
 - Built-in help accessible from Help > User Guide
@@ -270,6 +291,7 @@ build/bin/dfnotes-go
 ## Known Limitations
 
 - **False chain breaks from v0.14.0 and earlier:** if two notes were committed within the same second, or the system clock moved back between notes, those versions could link a note to the wrong previous note. An unaltered case then shows CHAIN BREAK. The link is part of the signed data, so v0.14.1 prevents new cases of this but does not change existing ones. See [VERIFICATION.md](VERIFICATION.md) for how to examine one.
+- **Notes committed before v0.10.0 show as TAMPERED (signature invalid):** those versions signed the content hash only. v0.10.0 changed what a signature covers and did not re-sign existing notes, so their signatures do not verify under any later version. The content hash and chain link of each such note are still checked. This is the same in every version since v0.10.0 and does not by itself mean a note was altered
 - **Image clipboard paste** does not work on Linux due to WebKit2GTK Bug 218519. Use the "Attach Image" button in the editor toolbar to attach images via the native file dialog.
 - **IOC detection in code spans:** IOC patterns match content inside inline code spans (backtick-wrapped text). A hash or CVE inside a code span will be detected and highlighted.
 - **Unix file paths** are detected by the backend and appear in the IOC Summary tab but are not highlighted in the committed block view (too many false positives in rendered markdown).
@@ -285,6 +307,38 @@ build/bin/dfnotes-go
 ---
 
 ## Changelog
+
+### v0.15.0 (2027-01-01)
+
+**Integrity model: signing payload version 2**
+- New notes are signed over twelve fields instead of four: case, note id, note number, commit time, author, evidence item, amended note, reason hash, text hash, image list hash and the hash of the whole previous record (payload and signature). Moving a note to another evidence item or case, renumbering it, or swapping an image now breaks its signature
+- Existing notes are not re-signed. They stay payload version 1 and verify as before. A version 1 note that appears after a version 2 note is reported as TAMPERED
+- Images are signed: each note stores a list of its images with their SHA-256 and signs the list. A note cannot be committed while an image it names is missing. An image that no longer matches is replaced by a notice in the note and fails verification
+
+**Amendments**
+- **Amend** on a committed note opens a dialog with the note's text and a required reason. Committing creates a new signed note that names the original; the original is unchanged and shows "Amended by note N". Amendments are shown in the notes list, the PDF report and the export
+- An amendment always points at the original note, so several amendments of one note are a flat list. The newest is marked as the current version
+- An unfinished amendment is kept as an encrypted draft through a lock or a closed dialog, and the original note says one is waiting
+
+**Chain receipt**
+- A signed statement of how many notes a case holds and which is last, written with every commit, checked on every verification, included in every export as `chain_receipt.json`, and saved to a file on request (Chain Verification tab, Save Chain Receipt). Check Against Receipt compares the case with a receipt saved earlier
+- Removing the newest notes from a case or an export is now detected, within the limits described under Chain Receipt above
+- Commit Note and Amend refuse to add to a case whose stored receipt does not match it. The way on is a backup, or a signed record of the mismatch with an explanation, which the Chain Verification tab, the PDF report and the checker then name next to the result
+
+**Checker and export**
+- `dfnotes-verify` reads both payload versions, checks images and amendments, checks the export's receipt, and takes `-receipt FILE` for a receipt handed over separately. The report says how many notes are under each version and lists only the limits that apply
+- `chain_verification.json` is format_version 3 with the new signed fields. Exports from earlier versions are still accepted. dfnotes-verify v0.14.8 refuses v0.15.0 exports; use the checker from the same release
+- The "Files ignored" list in a report now says how many names were left out when there are more than 200
+- HOW_TO_VERIFY.txt, the Python example and VERIFICATION.md are rewritten for the above
+
+**Upgrading**
+- Databases from any earlier version upgrade in place (migration 019). The upgrade is one way: earlier versions can read an upgraded database but cannot add notes to it. See Upgrading from an earlier version
+
+**Also**
+- Chain of custody entries are still not signed; README, Help and the checker's report now say so plainly. Signing them is planned as its own change
+- Release builds no longer carry a "modified" build marker
+- The app refuses to open a database written by a newer version
+
 
 ### v0.14.8 (2027-01-01)
 

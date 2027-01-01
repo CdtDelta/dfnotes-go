@@ -34,6 +34,23 @@ func (a *App) CommitNote(req services.CommitNoteRequest) (*services.NoteBlockRes
 	return resp, nil
 }
 
+// RecordReceiptMismatch commits the signed record that lets a case take
+// notes again after Commit Note refused because the stored chain receipt
+// does not match the case. See NoteService.RecordReceiptMismatch.
+func (a *App) RecordReceiptMismatch(caseID, explanation string) (*services.NoteBlockResponse, error) {
+	if err := a.requireCaseUnlocked(caseID); err != nil {
+		return nil, err
+	}
+	resp, err := a.noteService.RecordReceiptMismatch(a.ctx, caseID, explanation)
+	if err != nil {
+		if database.IsBusy(err) {
+			return nil, errors.New(noteNotSavedBusyMessage)
+		}
+		return nil, err
+	}
+	return resp, nil
+}
+
 // ListNotes returns all note blocks for a case, decrypted and verified.
 func (a *App) ListNotes(caseID string) ([]services.NoteBlockResponse, error) {
 	if err := a.requireCaseUnlocked(caseID); err != nil {

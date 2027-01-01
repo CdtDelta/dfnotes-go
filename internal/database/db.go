@@ -179,6 +179,10 @@ func (db *DB) Hold(ctx context.Context) (release func(), err error) {
 	}, nil
 }
 
+// ErrNewerDatabase is returned when the database was upgraded by a newer
+// release of the app than the one opening it.
+var ErrNewerDatabase = errors.New("this database was upgraded by a newer version of dfnotes-go; use that version to open it")
+
 // migrate applies every pending migration.
 func (db *DB) migrate(path string) error {
 	entries, err := migrations.ReadDir("migrations")
@@ -211,6 +215,12 @@ func (db *DB) migrateTo(path string, target int) error {
 	}
 	if target > len(entries) {
 		return fmt.Errorf("migration target %d exceeds latest version %d", target, len(entries))
+	}
+	// A database upgraded by a newer release has tables and rules this build
+	// does not know. Working on it anyway is how a chain gets damaged, so
+	// refuse it outright.
+	if current > len(entries) {
+		return fmt.Errorf("%w (database is at schema %d, this version knows up to %d)", ErrNewerDatabase, current, len(entries))
 	}
 
 	// A brand-new database (version 0) has nothing worth preserving, and

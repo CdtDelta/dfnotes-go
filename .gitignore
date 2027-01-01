@@ -51,3 +51,7 @@ MEMORY/
 build/darwin/appicon.icns
 # Stray binary from `go build` at the repo root
 /dfnotes-go
+
+# Written by wails build. Tracking it made every release build report a modified tree.
+frontend/package.json.md5
+build/verify/

@@ -169,7 +169,15 @@ func (a *App) ExportCase(caseID string, archivePassword string, archivePath stri
 			auditEntries[i], auditEntries[j] = auditEntries[j], auditEntries[i]
 		}
 
+		chainReceipt, err := noteService.ReceiptFile(ctx, caseID, caseData.CaseNumber)
+		if err != nil {
+			emitErr(fmt.Sprintf("read chain receipt: %v", err))
+			return
+		}
+
 		req := export.ExportRequest{
+			Receipt:            chainReceipt,
+			ReceiptCheck:       noteService.ReceiptCheck(ctx, caseID, rawBlocks),
 			CaseID:             caseID,
 			ArchivePassword:    archivePassword,
 			ArchivePath:        archivePath,
@@ -431,7 +439,13 @@ func (a *App) runExportCasePDF() {
 		s, err := a.noteService.DecryptBlockContent(caseID, ct)
 		return []byte(s), err
 	}
-	pdfVerifyResult := verify.Chain(rawBlocks, ed25519.PublicKey(user.PublicKey), pdfDecrypt)
+	pdfImages, err := a.noteService.ImageHasher(ctx, caseID)
+	if err != nil {
+		showPDFError(ctx, "read images: "+err.Error())
+		return
+	}
+	pdfVerifyResult := verify.ChainWithImages(rawBlocks, ed25519.PublicKey(user.PublicKey), pdfDecrypt, pdfImages)
+	pdfVerifyResult.ApplyReceipt(a.noteService.ReceiptCheck(ctx, caseID, rawBlocks)(pdfVerifyResult))
 
 	req := exportpdf.PDFRequest{
 		CaseData:         caseData,

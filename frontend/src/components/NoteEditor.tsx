@@ -5,6 +5,8 @@ import { services } from '../../wailsjs/go/models';
 import MarkdownRenderer from './MarkdownRenderer';
 
 interface NoteEditorProps {
+    /** Shown above the text box. Defaults to "New Note". */
+    heading?: string;
     caseId: string;
     content: string;
     onChange: (content: string) => void;
@@ -43,7 +45,7 @@ interface AutocompleteItem {
     insert: string;
 }
 
-export default function NoteEditor({ caseId, content, onChange, evidenceItems, onEvidenceClick }: NoteEditorProps) {
+export default function NoteEditor({ caseId, content, onChange, evidenceItems, onEvidenceClick, heading = 'New Note' }: NoteEditorProps) {
     const [previewMode, setPreviewMode] = useState(false);
     const [autocomplete, setAutocomplete] = useState<AutocompleteItem[] | null>(null);
     const [acIndex, setAcIndex] = useState(0);
@@ -250,7 +252,7 @@ export default function NoteEditor({ caseId, content, onChange, evidenceItems, o
         <div className="bg-gray-800 border border-gray-700 rounded-lg p-4">
             <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-3">
-                    <h3 className="text-sm font-medium text-gray-300">New Note</h3>
+                    <h3 className="text-sm font-medium text-gray-300">{heading}</h3>
                     {!previewMode && (
                         <button
                             onClick={handleAttachImage}

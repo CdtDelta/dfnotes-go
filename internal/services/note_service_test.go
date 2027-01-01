@@ -50,7 +50,7 @@ func setupNoteServiceTest(t *testing.T) (*NoteService, models.NoteBlockRepositor
 		t.Fatalf("EncryptPrivateKey: %v", err)
 	}
 	user := &models.UserIdentity{
-		UserID:              "test-user-1",
+		UserID:              "11111111-1111-4111-8111-111111111111",
 		Name:                "Test Examiner",
 		Organization:        "Test Org",
 		PublicKey:           pub,
@@ -76,7 +76,7 @@ func setupNoteServiceTest(t *testing.T) (*NoteService, models.NoteBlockRepositor
 	}
 	now := time.Now().UTC().Truncate(time.Second)
 	c := &models.Case{
-		CaseID:         "test-case-1",
+		CaseID:         "22222222-2222-4222-8222-222222222222",
 		CaseNumber:     "CASE-TEST-001",
 		Title:          "Test Case",
 		Classification: models.ClassificationUnclassified,
@@ -117,7 +117,7 @@ func setupNoteServiceTest(t *testing.T) (*NoteService, models.NoteBlockRepositor
 func TestRoundTripSignatureValid(t *testing.T) {
 	svc, blockRepo, _, sess, caseKey := setupNoteServiceTest(t)
 	ctx := context.Background()
-	caseID := "test-case-1"
+	caseID := "22222222-2222-4222-8222-222222222222"
 
 	resp, err := svc.CommitNote(ctx, CommitNoteRequest{
 		CaseID:  caseID,
@@ -160,7 +160,7 @@ func TestRoundTripSignatureValid(t *testing.T) {
 func TestUnlockCaseWrongPassword(t *testing.T) {
 	svc, _, _, _, _ := setupNoteServiceTest(t)
 	ctx := context.Background()
-	caseID := "test-case-1"
+	caseID := "22222222-2222-4222-8222-222222222222"
 
 	// The setup helper unlocks the case; lock it so we start from a locked state.
 	if err := svc.LockCase(ctx, caseID); err != nil {

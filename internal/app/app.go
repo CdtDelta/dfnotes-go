@@ -100,6 +100,11 @@ func startupDatabaseMessage(path string, err error) string {
 			"\n\nClose that program (a SQLite browser, for example), then start dfnotes-go again." +
 			"\n\nNothing in the database was changed."
 	}
+	if errors.Is(err, database.ErrNewerDatabase) {
+		return "This database was last opened by a newer version of dfnotes-go than this one:\n" + path +
+			"\n\nInstall the newer version to open it. To keep using this version, restore a backup made before the upgrade." +
+			"\n\nNothing in the database was changed."
+	}
 	return "The database could not be opened:\n" + path + "\n\n" + err.Error()
 }
 
