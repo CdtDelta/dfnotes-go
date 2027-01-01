@@ -245,3 +245,15 @@
   font-display: swap;
   src: url('./assets/fonts/nunito-v16-latin-regular.woff2') format('woff2');
 }
+
+/* Shown in place of a note image that no longer matches the hash the note
+   signed, or that can no longer be read. */
+.attachment-altered {
+    display: inline-block;
+    padding: 0.25rem 0.5rem;
+    border: 1px solid var(--text-error, #f87171);
+    border-radius: 0.25rem;
+    color: var(--text-error, #f87171);
+    font-size: 0.8rem;
+    font-weight: 600;
+}

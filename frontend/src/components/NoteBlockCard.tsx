@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { TagBlock, UntagBlock, GetBlockIndicators, GetAttachment, GetLinkedTasks, LinkNoteToTask, ListTasks } from '../../wailsjs/go/app/App';
 import ManualIOCModal from './ManualIOCModal';
+import AmendNoteModal from './AmendNoteModal';
 import PromoteFactModal from './PromoteFactModal';
 import { services, models } from '../../wailsjs/go/models';
 import TagBadge from './TagBadge';
@@ -63,6 +64,7 @@ export default function NoteBlockCard({ block, caseId, evidenceItems, onEvidence
     const [caseTasks, setCaseTasks] = useState<models.Task[]>([]);
 
     const [promoteTarget, setPromoteTarget] = useState<PromoteTarget | null>(null);
+    const [showAmend, setShowAmend] = useState(false);
 
     // Selection-based context menu (no IOC highlight at cursor)
     const [selectionMenu, setSelectionMenu] = useState<SelectionMenuState | null>(null);
@@ -149,11 +151,33 @@ export default function NoteBlockCard({ block, caseId, evidenceItems, onEvidence
         const imgs = container.querySelectorAll<HTMLImageElement>('img[data-attachment-id]');
         for (const img of imgs) {
             const id = img.dataset.attachmentId!;
+            // A version 2 note signed the hash of each image it shows. An image
+            // that no longer matches is not drawn; a notice takes its place.
+            const signed = block.image_hashes?.[id];
+            const notice = (text: string) => {
+                const span = document.createElement('span');
+                span.className = 'attachment-altered';
+                span.textContent = text;
+                img.replaceWith(span);
+            };
             GetAttachment(caseId, id)
-                .then((resp) => { img.src = `data:${resp.content_type};base64,${resp.data}`; })
-                .catch(() => {});
+                .then((resp) => {
+                    if (signed && resp.sha256 !== signed) {
+                        notice('[Image not shown: it does not match the image this note was signed with]');
+                        return;
+                    }
+                    img.src = `data:${resp.content_type};base64,${resp.data}`;
+                })
+                .catch(() => {
+                    if (signed) notice('[Image missing: this note was signed with an image that can no longer be read]');
+                });
         }
-    }, [highlightedHtml, caseId]);
+    }, [highlightedHtml, caseId, block.image_hashes]);
+
+    const jumpTo = (blockId?: string) => {
+        if (!blockId) return;
+        document.getElementById(blockId)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
 
     const handleContextMenu = (e: React.MouseEvent) => {
         // Capture any active text selection before doing anything else.
@@ -249,7 +273,10 @@ export default function NoteBlockCard({ block, caseId, evidenceItems, onEvidence
     return (
         <div id={block.block_id} className="jump-target bg-gray-800 border border-gray-700 rounded-lg p-4">
             <div className="flex items-center justify-between mb-3">
-                <span className="text-xs text-gray-500">{createdDate}</span>
+                <span className="text-xs text-gray-500">
+                    {block.sequence ? <span className="note-number font-medium text-gray-400">Note {block.sequence}</span> : null}
+                    {block.sequence ? ' · ' : ''}{createdDate}
+                </span>
                 {block.verified ? (
                     <span className="inline-flex items-center gap-1 text-xs font-medium text-green-400">
                         <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
@@ -266,6 +293,29 @@ export default function NoteBlockCard({ block, caseId, evidenceItems, onEvidence
                     </span>
                 )}
             </div>
+            {block.amends_block_id && (
+                <div className="amend-banner mb-3 px-3 py-2 rounded border border-[var(--border-accent-bright)] bg-[var(--bg-tertiary)] text-xs text-[var(--text-secondary)]">
+                    <div>
+                        <span className="font-semibold text-[var(--text-primary)]">
+                            Amendment of{' '}
+                            <button type="button" className="underline" onClick={() => jumpTo(block.amends_block_id)}>
+                                note {block.amends_sequence}
+                            </button>
+                        </span>
+                        {block.superseded ? ' (superseded by a later amendment)' : ' (current version)'}
+                    </div>
+                    <div className="break-words">Reason: {block.amend_reason}</div>
+                </div>
+            )}
+            {block.amended_by_block_id && (
+                <div className="amended-banner mb-3 px-3 py-2 rounded border border-yellow-700 bg-yellow-900/20 text-xs text-yellow-300">
+                    Amended by{' '}
+                    <button type="button" className="underline" onClick={() => jumpTo(block.amended_by_block_id)}>
+                        note {block.amended_by_sequence}
+                    </button>
+                    {' '}on {block.amended_at}. This is the original text, kept unchanged.
+                </div>
+            )}
             <div
                 ref={containerRef}
                 className="prose prose-sm max-w-none mb-3 break-words"
@@ -302,11 +352,37 @@ export default function NoteBlockCard({ block, caseId, evidenceItems, onEvidence
                 >
                     + Link to Task
                 </button>
+                <button
+                    type="button"
+                    onClick={() => setShowAmend(true)}
+                    title="Commit a new signed note that corrects this one. This note stays as it is."
+                    className="amend-button text-xs text-gray-500 hover:text-blue-400 transition-colors border border-gray-700 hover:border-blue-700 rounded px-1.5 py-0.5"
+                >
+                    Amend
+                </button>
             </div>
             <div className="flex items-center gap-4 text-xs text-gray-600 font-mono border-t border-gray-700 pt-2">
                 <span title={block.content_hash}>hash: {shortHash}...</span>
                 <span title={block.prev_hash}>prev: {shortPrev}{block.prev_hash !== 'genesis' && '...'}</span>
+                <span title={block.payload_version === 2
+                    ? 'Signed under payload version 2: the signature covers the case, evidence item, author, position, images and amendment link.'
+                    : 'Signed under payload version 1 (before v0.15.0): the signature covers the text, time and id, not the evidence item, position or images.'}
+                >
+                    signed: v{block.payload_version || 1}
+                </span>
             </div>
+            {showAmend && (
+                <AmendNoteModal
+                    caseId={caseId}
+                    block={block}
+                    evidenceItems={evidenceItems}
+                    onClose={() => setShowAmend(false)}
+                    onAmended={() => {
+                        onTagsChanged?.();
+                        onIocStatusChange();
+                    }}
+                />
+            )}
             {contextMenu && (
                 <IOCContextMenu
                     x={contextMenu.x}

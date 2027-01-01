@@ -8,6 +8,8 @@ interface ModalProps {
     /** Callers pass false while a form has unsaved input or a request is in flight. */
     closeOnBackdrop?: boolean;
     initialFocusRef?: RefObject<HTMLElement | null>;
+    /** A wider panel, for dialogs that hold the note editor. */
+    wide?: boolean;
 }
 
 // Form and button classes for dialogs built on Modal, kept here so they stay
@@ -21,7 +23,7 @@ export const MODAL_ERROR = 'text-xs text-[var(--text-error)]';
 
 // Shared dialog shell. Colors come only from theme CSS variables so every
 // theme, including Light, renders it correctly.
-export default function Modal({ title, onClose, children, footer, closeOnBackdrop = true, initialFocusRef }: ModalProps) {
+export default function Modal({ title, onClose, children, footer, closeOnBackdrop = true, initialFocusRef, wide = false }: ModalProps) {
     const titleId = useId();
     const panelRef = useRef<HTMLDivElement>(null);
 
@@ -60,7 +62,7 @@ export default function Modal({ title, onClose, children, footer, closeOnBackdro
                 aria-modal="true"
                 aria-labelledby={titleId}
                 tabIndex={-1}
-                className="relative w-full max-w-md mx-4 bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-xl shadow-2xl p-6 space-y-4 focus:outline-none"
+                className={`relative w-full ${wide ? 'max-w-3xl max-h-[90vh] overflow-y-auto' : 'max-w-md'} mx-4 bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-xl shadow-2xl p-6 space-y-4 focus:outline-none`}
             >
                 <div className="flex items-center justify-between gap-4">
                     <h2 id={titleId} className="text-lg font-bold text-[var(--text-primary)]">
