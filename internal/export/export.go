@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -188,8 +187,8 @@ func ExportCase(
 	caseFacts []models.CaseFact,
 	progress ProgressFunc,
 ) (string, error) {
-	if _, err := exec.LookPath("7z"); err != nil {
-		return "", fmt.Errorf("7z binary not found -- install p7zip-full to enable export")
+	if _, err := locate7z(); err != nil {
+		return "", err
 	}
 
 	progress("preparing export directory", 5)
@@ -469,7 +468,11 @@ func create7z(archivePath, srcDir, password string) error {
 	// -mhe=on encrypts file headers too.
 	// -mx=0 stores without compression (fast; forensic archives are unambiguous).
 	// How the password reaches 7z is platform specific, see sevenzip_*.go.
-	out, err := run7z(srcDir, password, "-mhe=on", "-mx=0", "-t7z", tmpPath, ".")
+	program, err := locate7z()
+	if err != nil {
+		return err
+	}
+	out, err := run7z(program, srcDir, password, "-mhe=on", "-mx=0", "-t7z", tmpPath, ".")
 	if err != nil {
 		os.Remove(tmpPath)
 		return fmt.Errorf("7z failed: %w -- %s", err, out)
