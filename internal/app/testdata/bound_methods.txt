@@ -3,6 +3,7 @@ AddEvidence func(*App, services.AddEvidenceRequest) (*services.EvidenceResponse,
 ApplyTemplate func(*App, string, string, *string, map[string]string) error
 AttachImage func(*App, string) (*services.AttachmentResponse, error)
 CancelClose func(*App)
+CheckChainReceipt func(*App, string) (app.ReceiptCheckResult, error)
 CheckFirstLaunch func(*App) (bool, error)
 ChooseDBOpenPath func(*App) (string, error)
 ChooseDBSavePath func(*App) (string, error)
@@ -68,6 +69,7 @@ ReportActivity func(*App)
 RestorePromotedIndicator func(*App, string) ([]string, error)
 ResumeDocReminder func(*App)
 SaveAttachment func(*App, services.SaveAttachmentRequest) (*services.AttachmentResponse, error)
+SaveChainReceipt func(*App, string) (string, error)
 SaveConfig func(*App, config.Config) error
 SaveDocReminderSettings func(*App, bool, int) error
 SaveIdleLockMinutes func(*App, int) error

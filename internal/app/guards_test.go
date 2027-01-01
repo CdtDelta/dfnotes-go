@@ -336,6 +336,8 @@ func TestLockedCaseRefusesSingleRecords(t *testing.T) {
 		"ListEvidenceNotes":   func() error { _, err := a.ListEvidenceNotes(caseID, ev.EvidenceItemID); return err },
 		"GetAttachment":       func() error { _, err := a.GetAttachment(caseID, "0a1b2c3d-1111-2222-3333-444455556666"); return err },
 		"SaveAttachment":      func() error { _, err := a.SaveAttachment(services.SaveAttachmentRequest{CaseID: caseID}); return err },
+		"SaveChainReceipt":    func() error { _, err := a.SaveChainReceipt(caseID); return err },
+		"CheckChainReceipt":   func() error { _, err := a.CheckChainReceipt(caseID); return err },
 	}
 
 	if err := a.LockCase(caseID); err != nil {

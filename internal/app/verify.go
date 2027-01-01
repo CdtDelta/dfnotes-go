@@ -13,6 +13,10 @@ type ChainVerificationResult struct {
 	FirstFailureSeq int                `json:"first_failure_seq"`
 	VerifiedAt      string             `json:"verified_at"` // RFC3339 UTC, set at binding time
 	Blocks          []ChainBlockResult `json:"blocks"`
+	// ReceiptStatus is how the chain compared with the case's stored chain
+	// receipt: "ok", "none" (the case has no receipt yet) or "failed".
+	ReceiptStatus string `json:"receipt_status"`
+	ReceiptDetail string `json:"receipt_detail"`
 }
 
 // ChainBlockResult is the per-block entry in ChainVerificationResult.
@@ -31,6 +35,10 @@ type ChainBlockResult struct {
 	LinkValid      bool   `json:"link_valid"`
 	Verdict        string `json:"verdict"` // verified | tampered | chain_break
 	Detail         string `json:"detail"`
+	// PayloadVersion is the signing payload the note was signed under.
+	PayloadVersion int `json:"payload_version"`
+	// AmendsSequence is the number of the note this one amends, 0 if none.
+	AmendsSequence int `json:"amends_sequence"`
 }
 
 // VerifyChain runs a full cryptographic verification of the case chain and
@@ -55,6 +63,10 @@ func (a *App) VerifyChain(caseID string) (ChainVerificationResult, error) {
 		}
 	}
 
+	seqByID := make(map[string]int, len(res.Blocks))
+	for _, br := range res.Blocks {
+		seqByID[br.BlockID] = br.Sequence
+	}
 	blocks := make([]ChainBlockResult, 0, len(res.Blocks))
 	for _, br := range res.Blocks {
 		source := "Master"
@@ -80,6 +92,8 @@ func (a *App) VerifyChain(caseID string) (ChainVerificationResult, error) {
 			LinkValid:      br.LinkValid,
 			Verdict:        string(br.Verdict),
 			Detail:         br.Detail,
+			PayloadVersion: br.PayloadVersion,
+			AmendsSequence: seqByID[br.AmendsBlockID],
 		})
 	}
 
@@ -90,5 +104,7 @@ func (a *App) VerifyChain(caseID string) (ChainVerificationResult, error) {
 		FirstFailureSeq: res.FirstFailureSeq,
 		VerifiedAt:      time.Now().UTC().Format(time.RFC3339),
 		Blocks:          blocks,
+		ReceiptStatus:   res.ReceiptStatus,
+		ReceiptDetail:   res.ReceiptDetail,
 	}, nil
 }

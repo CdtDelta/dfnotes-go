@@ -81,6 +81,9 @@ type AttachmentResponse struct {
 	Filename     string `json:"filename"`
 	ContentType  string `json:"content_type"`
 	Data         string `json:"data"`
+	// SHA256 is the hash of the image as stored, set by GetAttachment. The
+	// screen compares it with the hash the note signed.
+	SHA256 string `json:"sha256"`
 }
 
 type NoteService struct {
@@ -698,6 +701,9 @@ func (s *NoteService) GetAttachment(ctx context.Context, caseID, attachmentID st
 	if err != nil {
 		return nil, err
 	}
+	if att.CaseID != caseID {
+		return nil, models.ErrNotFound
+	}
 
 	plaintext, err := crypto.Decrypt(caseKey, att.EncryptedData)
 	if err != nil {
@@ -709,6 +715,7 @@ func (s *NoteService) GetAttachment(ctx context.Context, caseID, attachmentID st
 		Filename:     att.Filename,
 		ContentType:  att.ContentType,
 		Data:         base64.StdEncoding.EncodeToString(plaintext),
+		SHA256:       crypto.HashContent(plaintext),
 	}, nil
 }
 
