@@ -155,7 +155,7 @@ const helpSections: HelpSection[] = [
                     <li>The amendment shows "Amendment of note N" and the reason. When a note has been amended more than once, the newest is marked as the current version.</li>
                     <li>An amendment cannot be undone or edited. To correct it, amend the original note again.</li>
                     <li>An amendment stays under the same evidence item (or Master Notes) as the note it amends.</li>
-                    <li>Text typed in the Amend dialog is not kept as a draft. Closing the dialog or locking the app discards it.</li>
+                    <li>What you type in the Amend dialog, the reason and the text, is kept as an encrypted draft like the text of a note editor. Closing the dialog or locking the app does not lose it: the original note shows that an unfinished amendment is waiting, and Amend opens it again. A draft is never committed by itself. Discard draft in the dialog removes it.</li>
                 </ul>
                 <h3>Images in Notes</h3>
                 <p>
@@ -882,6 +882,27 @@ const helpSections: HelpSection[] = [
                     <li><strong>Save Chain Receipt</strong> saves a copy as a small file. Keep it outside the database: with the case file, in your evidence system, or send it to the other party. It holds nothing secret.</li>
                     <li><strong>Check Against Receipt</strong> compares the case with a receipt file saved earlier and says whether every note that existed then is still in place.</li>
                 </ul>
+                <h3>When Commit Note Is Refused for the Receipt</h3>
+                <p>
+                    Before a note or an amendment is committed, the app checks that the stored receipt
+                    still matches the notes in the case. If it does not, the commit is refused and
+                    nothing is written, because committing would sign a new receipt over the notes as
+                    they are now and the mismatch would no longer show. Your note text stays in the
+                    editor and as a draft.
+                </p>
+                <p>
+                    A mismatch means notes or the receipt were removed or changed outside the app, or an
+                    older copy of the database was restored. Run Chain Verification to see the finding.
+                    You then have two ways on:
+                </p>
+                <ul>
+                    <li><strong>Restore a backup</strong> in which the case verifies, if the mismatch is not expected.</li>
+                    <li><strong>Record the mismatch and continue.</strong> Enter an explanation (required) and the app commits a signed Master Notes entry headed "CHAIN RECEIPT MISMATCH RECORD" with the finding, the number of notes in the case and your explanation. The entry is part of the chain and cannot be removed. Notes after it are covered by a new receipt. It does not show what, if anything, was removed.</li>
+                </ul>
+                <p>
+                    A case whose notes were all committed before v0.15.0 has no receipt yet and takes its
+                    first new note without this check.
+                </p>
                 <p>
                     Limits: the receipt is signed with the same key as your notes. It protects against
                     someone who does not have your login. Someone who can sign in as you could remove

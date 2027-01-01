@@ -289,6 +289,33 @@ func (a *App) DiscardNoteDraft(caseID, evidenceItemID string) error {
 	return busy1(a.noteService.DiscardDraft(a.ctx, caseID, evidenceItemID))
 }
 
+// Amendment drafts: the reason and text typed in the Amend dialog, kept the
+// same way and for the same reason. blockID is the note being amended.
+
+// SaveAmendDraft stores an unfinished amendment. Both fields empty removes it.
+func (a *App) SaveAmendDraft(caseID, blockID, reason, content string) error {
+	if err := a.requireCaseUnlocked(caseID); err != nil {
+		return err
+	}
+	return busy1(a.noteService.SaveAmendDraft(a.ctx, caseID, blockID, reason, content))
+}
+
+// GetAmendDraft returns the unfinished amendment of a note, if any.
+func (a *App) GetAmendDraft(caseID, blockID string) (services.AmendDraft, error) {
+	if err := a.requireCaseUnlocked(caseID); err != nil {
+		return services.AmendDraft{}, err
+	}
+	return a.noteService.GetAmendDraft(a.ctx, caseID, blockID)
+}
+
+// DiscardAmendDraft removes the unfinished amendment of a note.
+func (a *App) DiscardAmendDraft(caseID, blockID string) error {
+	if err := a.requireCaseUnlocked(caseID); err != nil {
+		return err
+	}
+	return busy1(a.noteService.DiscardAmendDraft(a.ctx, caseID, blockID))
+}
+
 // Closing the window or File > Quit. The page may hold note text typed in
 // the last few seconds that is not yet saved as a draft, so the first close
 // request is held back while the page saves it.

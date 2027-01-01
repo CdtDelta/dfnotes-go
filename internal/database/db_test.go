@@ -347,7 +347,7 @@ func TestNoteBlockRepoCRUD(t *testing.T) {
 		AuthorID:      user.UserID,
 		CreatedAt:     now,
 	}
-	if err := repo.Create(ctx, block1, nil); err != nil {
+	if err := repo.Create(ctx, block1, nil, nil); err != nil {
 		t.Fatalf("Create block1: %v", err)
 	}
 
@@ -362,7 +362,7 @@ func TestNoteBlockRepoCRUD(t *testing.T) {
 		AuthorID:      user.UserID,
 		CreatedAt:     now.Add(time.Second),
 	}
-	if err := repo.Create(ctx, block2, nil); err != nil {
+	if err := repo.Create(ctx, block2, nil, nil); err != nil {
 		t.Fatalf("Create block2: %v", err)
 	}
 
@@ -421,7 +421,7 @@ func testLastBlockFollowsSaveOrder(t *testing.T, secondOffset time.Duration) {
 			AuthorID:      user.UserID,
 			CreatedAt:     at,
 		}
-		if err := repo.Create(ctx, block, nil); err != nil {
+		if err := repo.Create(ctx, block, nil, nil); err != nil {
 			t.Fatalf("Create block %d: %v", i, err)
 		}
 		last, err := repo.GetLastBlock(ctx, c.CaseID)
@@ -476,7 +476,7 @@ func TestNoteBlockWithTags(t *testing.T) {
 		AuthorID:      user.UserID,
 		CreatedAt:     now,
 	}
-	if err := blockRepo.Create(ctx, block, nil); err != nil {
+	if err := blockRepo.Create(ctx, block, nil, nil); err != nil {
 		t.Fatalf("Create block: %v", err)
 	}
 
@@ -543,7 +543,7 @@ func TestNoteBlockWithEvidence(t *testing.T) {
 		AuthorID:      user.UserID,
 		CreatedAt:     now,
 	}
-	if err := blockRepo.Create(ctx, block, nil); err != nil {
+	if err := blockRepo.Create(ctx, block, nil, nil); err != nil {
 		t.Fatalf("Create block: %v", err)
 	}
 

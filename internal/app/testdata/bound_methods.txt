@@ -21,10 +21,12 @@ DeleteCaseFact func(*App, string) error
 DeleteTag func(*App, string) error
 DeleteTask func(*App, string) error
 DeleteTimelineEntry func(*App, string) error
+DiscardAmendDraft func(*App, string, string) error
 DiscardNoteDraft func(*App, string, string) error
 ExportCase func(*App, string, string, string) error
 ExportCasePDF func(*App) error
 ExportPublicKey func(*App) (string, error)
+GetAmendDraft func(*App, string, string) (services.AmendDraft, error)
 GetAttachment func(*App, string, string) (*services.AttachmentResponse, error)
 GetBackupStatus func(*App) backup.Status
 GetBlockIndicators func(*App, string) ([]ioc.BlockIOC, error)
@@ -65,9 +67,11 @@ NormalizeTimelineTimestamp func(*App, string) (string, error)
 PauseDocReminder func(*App)
 PointDatabase func(*App, string) error
 PromoteIndicatorToFact func(*App, string, models.CreateCaseFactRequest) (models.CaseFact, error)
+RecordReceiptMismatch func(*App, string, string) (*services.NoteBlockResponse, error)
 ReportActivity func(*App)
 RestorePromotedIndicator func(*App, string) ([]string, error)
 ResumeDocReminder func(*App)
+SaveAmendDraft func(*App, string, string, string, string) error
 SaveAttachment func(*App, services.SaveAttachmentRequest) (*services.AttachmentResponse, error)
 SaveChainReceipt func(*App, string) (string, error)
 SaveConfig func(*App, config.Config) error

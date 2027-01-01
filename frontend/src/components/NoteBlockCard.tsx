@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { TagBlock, UntagBlock, GetBlockIndicators, GetAttachment, GetLinkedTasks, LinkNoteToTask, ListTasks } from '../../wailsjs/go/app/App';
 import ManualIOCModal from './ManualIOCModal';
 import AmendNoteModal from './AmendNoteModal';
+import { flushAllDrafts } from '../hooks/useNoteDraft';
 import PromoteFactModal from './PromoteFactModal';
 import { services, models } from '../../wailsjs/go/models';
 import TagBadge from './TagBadge';
@@ -307,6 +308,13 @@ export default function NoteBlockCard({ block, caseId, evidenceItems, onEvidence
                     <div className="break-words">Reason: {block.amend_reason}</div>
                 </div>
             )}
+            {block.amend_draft_at && (
+                <div className="amend-draft-banner mb-3 px-3 py-2 rounded border border-gray-600 bg-gray-700/30 text-xs text-[var(--text-secondary)]">
+                    An unfinished amendment of this note was saved as a draft on {block.amend_draft_at}. It is
+                    not committed.{' '}
+                    <button type="button" className="underline" onClick={() => setShowAmend(true)}>Continue</button>
+                </div>
+            )}
             {block.amended_by_block_id && (
                 <div className="amended-banner mb-3 px-3 py-2 rounded border border-yellow-700 bg-yellow-900/20 text-xs text-yellow-300">
                     Amended by{' '}
@@ -376,7 +384,15 @@ export default function NoteBlockCard({ block, caseId, evidenceItems, onEvidence
                     caseId={caseId}
                     block={block}
                     evidenceItems={evidenceItems}
-                    onClose={() => setShowAmend(false)}
+                    onClose={() => {
+                        setShowAmend(false);
+                        // The dialog saves what was typed as it closes. Once
+                        // that has landed, reload so the card of the original
+                        // note says a draft is waiting.
+                        window.setTimeout(() => {
+                            void flushAllDrafts().finally(() => onTagsChanged?.());
+                        }, 50);
+                    }}
                     onAmended={() => {
                         onTagsChanged?.();
                         onIocStatusChange();

@@ -27,7 +27,10 @@ type EvidenceRepository interface {
 }
 
 type NoteBlockRepository interface {
-	Create(ctx context.Context, block *NoteBlock, receipt *ChainReceipt) error
+	// clearDraft names the draft to remove in the same transaction: the
+	// editor's draft for an ordinary note, the amendment draft for an
+	// amendment, nil for none.
+	Create(ctx context.Context, block *NoteBlock, receipt *ChainReceipt, clearDraft *string) error
 	GetReceipt(ctx context.Context, caseID string) (*ChainReceipt, error)
 	GetByID(ctx context.Context, blockID string) (*NoteBlock, error)
 	ListByCase(ctx context.Context, caseID string) ([]NoteBlock, error)

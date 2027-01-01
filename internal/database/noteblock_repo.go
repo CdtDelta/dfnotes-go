@@ -21,11 +21,8 @@ func NewNoteBlockRepo(db *DB) *NoteBlockRepo {
 // so the stored receipt always names the note just saved.
 // Either both happen or neither does, so a commit can never leave its own
 // text behind as a draft, and a failed commit never loses the draft.
-func (r *NoteBlockRepo) Create(ctx context.Context, block *models.NoteBlock, receipt *models.ChainReceipt) error {
-	evidenceItemID := ""
-	if block.EvidenceItemID != nil {
-		evidenceItemID = *block.EvidenceItemID
-	}
+// clearDraft is the key of the draft this note was typed as, or nil.
+func (r *NoteBlockRepo) Create(ctx context.Context, block *models.NoteBlock, receipt *models.ChainReceipt, clearDraft *string) error {
 	return r.db.withSecureDelete(ctx, func(conn *sql.Conn) error {
 		tx, err := conn.BeginTx(ctx, nil)
 		if err != nil {
@@ -55,11 +52,13 @@ func (r *NoteBlockRepo) Create(ctx context.Context, block *models.NoteBlock, rec
 				return wrapError(err)
 			}
 		}
-		if _, err := tx.ExecContext(ctx,
-			`DELETE FROM note_drafts WHERE case_id = ? AND evidence_item_id = ?`,
-			block.CaseID, evidenceItemID,
-		); err != nil {
-			return wrapError(err)
+		if clearDraft != nil {
+			if _, err := tx.ExecContext(ctx,
+				`DELETE FROM note_drafts WHERE case_id = ? AND evidence_item_id = ?`,
+				block.CaseID, *clearDraft,
+			); err != nil {
+				return wrapError(err)
+			}
 		}
 		return wrapError(tx.Commit())
 	})

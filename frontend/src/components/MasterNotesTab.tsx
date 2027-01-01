@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { CommitNote, ListNotes } from '../../wailsjs/go/app/App';
+import ReceiptMismatchNotice, { isReceiptMismatch } from './ReceiptMismatchNotice';
 import { services } from '../../wailsjs/go/models';
 import NoteBlockCard from './NoteBlockCard';
 import NoteEditor from './NoteEditor';
@@ -86,7 +87,19 @@ export default function MasterNotesTab({ caseId, evidenceItems, onEvidenceClick,
                 </button>
             </div>
 
-            <ErrorMessage message={error} onDismiss={() => setError('')} />
+            {isReceiptMismatch(error) ? (
+                <ReceiptMismatchNotice
+                    caseId={caseId}
+                    message={error}
+                    onDismiss={() => setError('')}
+                    onRecorded={() => {
+                        setError('');
+                        fetchNotes();
+                    }}
+                />
+            ) : (
+                <ErrorMessage message={error} onDismiss={() => setError('')} />
+            )}
 
             {/* Committed Notes */}
             <div>

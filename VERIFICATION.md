@@ -99,6 +99,16 @@ replaced in the database in the same transaction that stores the note, is writte
 into every case export as `chain_receipt.json`, and can be saved to a file at any
 time from the Chain Verification tab (Save Chain Receipt).
 
+Before it commits a note, the app checks that the stored receipt matches the notes the
+case holds and refuses the commit when it does not, so that a new receipt is never
+signed over a case the old receipt contradicts. The examiner can restore a backup, or
+have the app commit a **mismatch record**: an ordinary signed version 2 note in Master
+Notes, written by the app, whose text starts with `CHAIN RECEIPT MISMATCH RECORD` and
+states the finding, the number of notes in the case and the examiner's explanation.
+After it the receipt matches again. The record is evidence that the examiner saw and
+acknowledged a mismatch at that point; it is note text, so it is as trustworthy as any
+other signed note and no more.
+
 The notes alone cannot show that the newest ones were removed: a chain that simply
 ends earlier still verifies. The receipt closes that, within limits set out under
 "What a VERIFIED result does not show".

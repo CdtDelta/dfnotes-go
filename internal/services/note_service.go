@@ -68,6 +68,9 @@ type NoteBlockResponse struct {
 	AmendedByBlockID  string `json:"amended_by_block_id,omitempty"`
 	AmendedBySequence int    `json:"amended_by_sequence,omitempty"`
 	AmendedAt         string `json:"amended_at,omitempty"`
+	// AmendDraftAt is set on an original note when an unfinished amendment
+	// of it is saved as a draft: the time it was last saved.
+	AmendDraftAt string `json:"amend_draft_at,omitempty"`
 }
 
 type SaveAttachmentRequest struct {
@@ -316,7 +319,58 @@ func (s *NoteService) imageHasher(ctx context.Context, caseID string, caseKey []
 	}
 }
 
+// ReceiptMismatchError is returned by CommitNote when the chain receipt
+// stored for the case does not match the notes the case holds. Nothing was
+// committed. Committing anyway would sign a new receipt over the notes as
+// they are now and so hide what the old receipt shows.
+type ReceiptMismatchError struct{ Detail string }
+
+// ReceiptMismatchPrefix starts the error text, so the screens can tell this
+// refusal from any other and offer the way forward.
+const ReceiptMismatchPrefix = "chain receipt mismatch: "
+
+func (e *ReceiptMismatchError) Error() string {
+	return ReceiptMismatchPrefix + e.Detail + ". The note was not committed."
+}
+
+// MismatchRecordHeading is the first line of the note RecordReceiptMismatch
+// commits.
+const MismatchRecordHeading = "CHAIN RECEIPT MISMATCH RECORD"
+
+// CommitNote signs and stores a note. It refuses with a
+// *ReceiptMismatchError when the stored chain receipt does not match the
+// case.
 func (s *NoteService) CommitNote(ctx context.Context, req CommitNoteRequest) (*NoteBlockResponse, error) {
+	return s.commitNote(ctx, req, nil)
+}
+
+// RecordReceiptMismatch is the way forward after CommitNote refused: it
+// commits a signed Master Notes entry, written by the app, stating what the
+// receipt recorded, what the case holds and the examiner's explanation. The
+// new receipt then covers the notes as they are, and the record of the
+// mismatch stays in the chain for good. It refuses when the receipt matches.
+func (s *NoteService) RecordReceiptMismatch(ctx context.Context, caseID, explanation string) (*NoteBlockResponse, error) {
+	explanation = cleanReason(explanation)
+	if explanation == "" {
+		return nil, errors.New("an explanation is required to record a chain receipt mismatch")
+	}
+	if utf8.RuneCountInString(explanation) > MaxAmendReason {
+		return nil, fmt.Errorf("the explanation is too long (limit %d characters)", MaxAmendReason)
+	}
+	record := func(detail string, notes int) string {
+		return fmt.Sprintf("%s\n\nWhen this entry was committed, the chain receipt stored for this case did not match the notes in the case.\n\n"+
+			"- Finding: %s\n- Notes in the case before this entry: %d\n- Examiner's explanation: %s\n\n"+
+			"This entry was written by dfnotes-go when the examiner chose to continue adding notes. "+
+			"Notes committed after it are covered by a new receipt. It does not show what, if anything, was removed.",
+			MismatchRecordHeading, detail, notes, explanation)
+	}
+	return s.commitNote(ctx, CommitNoteRequest{CaseID: caseID, Content: "pending"}, record)
+}
+
+// commitNote does the work of CommitNote. mismatchRecord is nil for an
+// ordinary note; otherwise the stored receipt must be failing and the
+// note's text is what mismatchRecord returns for the finding.
+func (s *NoteService) commitNote(ctx context.Context, req CommitNoteRequest, mismatchRecord func(detail string, notes int) string) (*NoteBlockResponse, error) {
 	if !s.session.IsAuthenticated() {
 		return nil, errors.New("not authenticated")
 	}
@@ -396,6 +450,24 @@ func (s *NoteService) CommitNote(ctx context.Context, req CommitNoteRequest) (*N
 		}
 	}
 
+	// The stored receipt must still describe the notes this one is about
+	// to follow. Checked here, under the commit lock, because storing the
+	// note replaces the receipt: a commit onto a shortened chain would sign
+	// a fresh receipt over it and the removal would no longer show.
+	hasV2 := false
+	for i := range chain {
+		hasV2 = hasV2 || verify.Version(chain[i]) == verify.PayloadV2
+	}
+	status, detail := receiptStatus(ctx, s.noteBlockRepo, req.CaseID, hasV2, len(chain), prevRecordHash, ed25519.PublicKey(user.PublicKey))
+	switch {
+	case mismatchRecord == nil && status == verify.ReceiptFailed:
+		return nil, &ReceiptMismatchError{Detail: detail}
+	case mismatchRecord != nil && status != verify.ReceiptFailed:
+		return nil, errors.New("the chain receipt matches this case; there is no mismatch to record")
+	case mismatchRecord != nil:
+		req.Content = mismatchRecord(detail, len(chain))
+	}
+
 	// generate identity-of-block fields BEFORE signing
 	now := time.Now().UTC()
 	blockID := uuid.New().String()
@@ -456,7 +528,21 @@ func (s *NoteService) CommitNote(ctx context.Context, req CommitNoteRequest) (*N
 	}
 	rc := &models.ChainReceipt{CaseID: req.CaseID, NoteCount: sequence, HeadRecordHash: head, IssuedAt: now, Signature: receiptSig}
 
-	if err := s.noteBlockRepo.Create(ctx, block, rc); err != nil {
+	// The draft this note was typed as goes in the same transaction. An
+	// amendment has its own draft; a mismatch record was not typed at all,
+	// and the note the examiner was writing when Commit Note refused must
+	// keep its draft.
+	var clearDraft *string
+	switch {
+	case mismatchRecord != nil:
+	case amendsBlockID != "":
+		key := amendDraftPrefix + amendsBlockID
+		clearDraft = &key
+	default:
+		key := evidenceItemID
+		clearDraft = &key
+	}
+	if err := s.noteBlockRepo.Create(ctx, block, rc, clearDraft); err != nil {
 		return nil, err
 	}
 
@@ -472,6 +558,10 @@ func (s *NoteService) CommitNote(ctx context.Context, req CommitNoteRequest) (*N
 	if amendsBlockID != "" {
 		auditDetails["action"] = "amend_note"
 		auditDetails["amends_block_id"] = amendsBlockID
+	}
+	if mismatchRecord != nil {
+		auditDetails["action"] = "record_receipt_mismatch"
+		auditDetails["finding"] = detail
 	}
 	details, _ := json.Marshal(auditDetails)
 	recordAudit(ctx, s.auditRepo, &models.AuditLog{
@@ -611,7 +701,9 @@ func (s *NoteService) ListNotes(ctx context.Context, caseID string) ([]NoteBlock
 
 	user := s.session.User()
 	decrypt := func(ct []byte) ([]byte, error) { return crypto.Decrypt(caseKey, ct) }
-	return s.noteResponses(allBlocks, blocks, user.PublicKey, decrypt), nil
+	out := s.noteResponses(allBlocks, blocks, user.PublicKey, decrypt)
+	s.markAmendDrafts(ctx, caseID, out)
+	return out, nil
 }
 
 func (s *NoteService) ListEvidenceNotes(ctx context.Context, caseID, evidenceItemID string) ([]NoteBlockResponse, error) {
@@ -633,7 +725,9 @@ func (s *NoteService) ListEvidenceNotes(ctx context.Context, caseID, evidenceIte
 	decrypt := func(ct []byte) ([]byte, error) { return crypto.Decrypt(caseKey, ct) }
 	// An amendment stays on its original's evidence item, so the item's own
 	// notes hold every amendment link that matters here.
-	return s.noteResponses(blocks, blocks, user.PublicKey, decrypt), nil
+	out := s.noteResponses(blocks, blocks, user.PublicKey, decrypt)
+	s.markAmendDrafts(ctx, caseID, out)
+	return out, nil
 }
 
 func tagsToResponse(tags []models.Tag) []TagResponse {
@@ -781,6 +875,14 @@ func StoredReceiptStatus(ctx context.Context, repo models.NoteBlockRepository, c
 			hasV2 = true
 		}
 	}
+	count, head := res.Head()
+	return receiptStatus(ctx, repo, caseID, hasV2, count, head, pubKey)
+}
+
+// receiptStatus compares the stored receipt with a chain of count notes
+// whose last record hash is head. Commit Note uses it too, before it
+// replaces the receipt.
+func receiptStatus(ctx context.Context, repo models.NoteBlockRepository, caseID string, hasV2 bool, count int, head string, pubKey ed25519.PublicKey) (status, detail string) {
 	rc, err := repo.GetReceipt(ctx, caseID)
 	if errors.Is(err, models.ErrNotFound) {
 		if hasV2 {
@@ -794,7 +896,6 @@ func StoredReceiptStatus(ctx context.Context, repo models.NoteBlockRepository, c
 	if !receipt.Verify(pubKey, rc.CaseID, rc.NoteCount, rc.HeadRecordHash, rc.IssuedAt, rc.Signature) || rc.CaseID != caseID {
 		return verify.ReceiptFailed, "the chain receipt's signature does not verify; it was altered"
 	}
-	count, head := res.Head()
 	switch {
 	case rc.NoteCount > count:
 		return verify.ReceiptFailed, fmt.Sprintf("the chain receipt records %d notes but the case holds %d; notes were removed from the end", rc.NoteCount, count)
@@ -873,6 +974,7 @@ type DraftStore interface {
 	Save(ctx context.Context, caseID, evidenceItemID string, encryptedBody []byte, at time.Time) error
 	Get(ctx context.Context, caseID, evidenceItemID string) ([]byte, time.Time, error)
 	Delete(ctx context.Context, caseID, evidenceItemID string) error
+	ListWithPrefix(ctx context.Context, caseID, prefix string) (map[string]time.Time, error)
 }
 
 // SetDraftStore gives the service somewhere to keep drafts.
@@ -945,6 +1047,138 @@ func (s *NoteService) GetDraft(ctx context.Context, caseID, evidenceItemID strin
 		return NoteDraft{}, fmt.Errorf("decrypt draft: %w", err)
 	}
 	return NoteDraft{Content: string(plaintext), UpdatedAt: at.UTC().Format(time.RFC3339)}, nil
+}
+
+// amendDraftPrefix marks the draft of an unfinished amendment. Its key is the
+// prefix plus the block id of the original note, so it can never be the
+// draft of a note editor, whose key is an evidence item id or empty.
+const amendDraftPrefix = "amend:"
+
+// AmendDraft is an unfinished amendment handed back to the Amend dialog.
+type AmendDraft struct {
+	Reason    string `json:"reason"`
+	Content   string `json:"content"`
+	UpdatedAt string `json:"updated_at"` // ISO 8601 UTC; empty when there is no draft
+}
+
+// amendDraftKey checks that the note belongs to the case and returns the
+// draft key, which is by the original note: amending an amendment amends
+// the original.
+func (s *NoteService) amendDraftKey(ctx context.Context, caseID, blockID string) (string, error) {
+	block, err := s.noteBlockRepo.GetByID(ctx, blockID)
+	if err != nil {
+		return "", err
+	}
+	if block.CaseID != caseID {
+		return "", models.ErrNotFound
+	}
+	if block.AmendsBlockID != nil {
+		return amendDraftPrefix + *block.AmendsBlockID, nil
+	}
+	return amendDraftPrefix + block.BlockID, nil
+}
+
+// SaveAmendDraft stores the reason and text typed in the Amend dialog for
+// one note, encrypted with the case key. Both empty removes the draft. Like
+// a note draft it is never a note: only CommitNote makes an amendment.
+func (s *NoteService) SaveAmendDraft(ctx context.Context, caseID, blockID, reason, content string) error {
+	if !s.session.IsAuthenticated() {
+		return errors.New("not authenticated")
+	}
+	if s.drafts == nil {
+		return errors.New("drafts are not available")
+	}
+	key, err := s.amendDraftKey(ctx, caseID, blockID)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(reason) == "" && strings.TrimSpace(content) == "" {
+		return s.drafts.Delete(ctx, caseID, key)
+	}
+	if len(content)+len(reason) > MaxDraftBytes {
+		return errors.New("draft is too large to save")
+	}
+	caseKey, err := s.getCaseKey(caseID)
+	if err != nil {
+		return err
+	}
+	plain, err := json.Marshal(AmendDraft{Reason: reason, Content: content})
+	if err != nil {
+		return err
+	}
+	encryptedBody, err := crypto.Encrypt(caseKey, plain)
+	if err != nil {
+		return err
+	}
+	return s.drafts.Save(ctx, caseID, key, encryptedBody, time.Now().UTC())
+}
+
+// GetAmendDraft returns the unfinished amendment of one note, or an empty
+// AmendDraft.
+func (s *NoteService) GetAmendDraft(ctx context.Context, caseID, blockID string) (AmendDraft, error) {
+	if !s.session.IsAuthenticated() {
+		return AmendDraft{}, errors.New("not authenticated")
+	}
+	if s.drafts == nil {
+		return AmendDraft{}, nil
+	}
+	caseKey, err := s.getCaseKey(caseID)
+	if err != nil {
+		return AmendDraft{}, err
+	}
+	key, err := s.amendDraftKey(ctx, caseID, blockID)
+	if err != nil {
+		return AmendDraft{}, err
+	}
+	body, at, err := s.drafts.Get(ctx, caseID, key)
+	if errors.Is(err, models.ErrNotFound) {
+		return AmendDraft{}, nil
+	}
+	if err != nil {
+		return AmendDraft{}, err
+	}
+	plaintext, err := crypto.Decrypt(caseKey, body)
+	if err != nil {
+		return AmendDraft{}, fmt.Errorf("decrypt draft: %w", err)
+	}
+	var draft AmendDraft
+	if err := json.Unmarshal(plaintext, &draft); err != nil {
+		return AmendDraft{}, fmt.Errorf("read draft: %w", err)
+	}
+	draft.UpdatedAt = at.UTC().Format(time.RFC3339)
+	return draft, nil
+}
+
+// DiscardAmendDraft removes the unfinished amendment of one note.
+func (s *NoteService) DiscardAmendDraft(ctx context.Context, caseID, blockID string) error {
+	if !s.session.IsAuthenticated() {
+		return errors.New("not authenticated")
+	}
+	if s.drafts == nil {
+		return nil
+	}
+	key, err := s.amendDraftKey(ctx, caseID, blockID)
+	if err != nil {
+		return err
+	}
+	return s.drafts.Delete(ctx, caseID, key)
+}
+
+// markAmendDrafts sets AmendDraftAt on each original note that has an
+// unfinished amendment saved, so its card can say so.
+func (s *NoteService) markAmendDrafts(ctx context.Context, caseID string, notes []NoteBlockResponse) {
+	if s.drafts == nil || len(notes) == 0 {
+		return
+	}
+	drafts, err := s.drafts.ListWithPrefix(ctx, caseID, amendDraftPrefix)
+	if err != nil || len(drafts) == 0 {
+		return
+	}
+	for i := range notes {
+		if at, ok := drafts[amendDraftPrefix+notes[i].BlockID]; ok {
+			notes[i].AmendDraftAt = at.UTC().Format(time.RFC3339)
+		}
+	}
 }
 
 // DiscardDraft removes the unsaved text of one editor.

@@ -41,7 +41,7 @@ Beyond integrity, it handles the practical side of forensic case work:
 - Markdown editor with live preview; formatted text and tables pasted from a browser or document convert to Markdown
 - Notes render as Markdown only: HTML tags display as literal text, links are not clickable (evidence links excepted), and only attached images display. A single line break joins lines; use a blank line or a bulleted list to keep them separate
 - Block commit workflow: write, preview, commit -- committed blocks are read-only and tamper-evident
-- To correct a committed note, use **Amend** on it: you give a reason and the corrected text, and a new signed note is committed that names the note it amends. The original stays unchanged and visible, and shows that it was amended, when, and by which note. An amendment cannot be undone or edited; amend the original again to correct it further
+- To correct a committed note, use **Amend** on it: you give a reason and the corrected text, and a new signed note is committed that names the note it amends. The original stays unchanged and visible, and shows that it was amended, when, and by which note. An amendment cannot be undone or edited; amend the original again to correct it further. The reason and text typed in the Amend dialog are kept as an encrypted draft until you commit or discard them, like the text of a note editor
 - Unsaved note text is kept as an encrypted draft, saved a few seconds after you stop typing, at least every 10 seconds while you keep typing, and when you lock, leave the case or quit, so locking the app or a crash does not lose it. A draft is not a note: it is not signed, chained, exported or included in reports, and it is removed when you commit or discard it
 - Global hash chain per case: every committed block chains to the last saved block, regardless of which tab it came from or what the system clock says. Each note carries its number in the case
 - Images in a note are part of what is signed. A note cannot be committed while an image it names is missing, and an image that no longer matches is not drawn: the note shows a notice in its place
@@ -217,6 +217,7 @@ A backup is a copy of the database, so the same split applies to it. Anyone who 
 - The receipt is kept in the database, checked on every verification, and written into every case export automatically. Nothing to do for that
 - **Save Chain Receipt** (Chain Verification tab) saves a copy as a small JSON file. Keep it outside the database: with the case file, in your evidence system, or send it to the other party. It holds nothing secret
 - **Check Against Receipt** compares the case with a receipt file saved earlier and says whether every note that existed then is still there
+- **Commit Note checks the receipt first.** If the stored receipt does not match the notes in the case, the note or amendment is refused and nothing is written; committing would sign a new receipt over the case as it is and the mismatch would stop showing. Restore a backup in which the case verifies, or choose **Record the mismatch and continue**: with a required explanation, the app commits a signed Master Notes entry stating the finding, and the case takes notes again. The entry stays in the chain for good
 - Limits: the receipt is signed with the same key as the notes, so it protects against someone without your login. Only a copy saved outside the database protects against notes being removed and a new receipt written. Notes added and removed between two saved receipts are not caught
 - A case whose notes were all committed before v0.15.0 gets its first receipt with the next note
 - In an upgraded case, if every note committed since the upgrade were removed together with the receipt, what is left is the older notes with no receipt, which is also how a case looks before its first new note. Only a receipt saved outside the database shows that. Save one after the first note you commit in an upgraded case
@@ -317,10 +318,12 @@ build/bin/dfnotes-go
 **Amendments**
 - **Amend** on a committed note opens a dialog with the note's text and a required reason. Committing creates a new signed note that names the original; the original is unchanged and shows "Amended by note N". Amendments are shown in the notes list, the PDF report and the export
 - An amendment always points at the original note, so several amendments of one note are a flat list. The newest is marked as the current version
+- An unfinished amendment is kept as an encrypted draft through a lock or a closed dialog, and the original note says one is waiting
 
 **Chain receipt**
 - A signed statement of how many notes a case holds and which is last, written with every commit, checked on every verification, included in every export as `chain_receipt.json`, and saved to a file on request (Chain Verification tab, Save Chain Receipt). Check Against Receipt compares the case with a receipt saved earlier
 - Removing the newest notes from a case or an export is now detected, within the limits described under Chain Receipt above
+- Commit Note and Amend refuse to add to a case whose stored receipt does not match it. The way on is a backup, or a signed record of the mismatch with an explanation
 
 **Checker and export**
 - `dfnotes-verify` reads both payload versions, checks images and amendments, checks the export's receipt, and takes `-receipt FILE` for a receipt handed over separately. The report says how many notes are under each version and lists only the limits that apply
