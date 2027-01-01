@@ -349,4 +349,8 @@ export const THEMES: Theme[] = [
     },
 ];
 
+// Used for a new installation, a config with no theme, and a saved key that no
+// longer exists. Keep it the same as DefaultTheme in internal/config/config.go.
+export const DEFAULT_THEME = 'light';
+
 export const lightThemes = new Set(['light']);

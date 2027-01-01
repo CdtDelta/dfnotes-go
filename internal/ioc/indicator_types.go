@@ -27,7 +27,7 @@ func ValidType(t IOCType) bool {
 	switch t {
 	case IOCTypeIPv4, IOCTypeIPv6, IOCTypeDomain, IOCTypeURL, IOCTypeEmail,
 		IOCTypeMD5, IOCTypeSHA1, IOCTypeSHA256, IOCTypeFilePath, IOCTypeFile,
-		IOCTypeRegistryKey, IOCTypeCVE:
+		IOCTypeRegistryKey, IOCTypeCVE, IOCTypeUserAgent:
 		return true
 	}
 	return false

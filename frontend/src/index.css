@@ -3,31 +3,31 @@
 @tailwind utilities;
 
 :root {
-  --bg-primary: #1b2636;
-  --bg-secondary: #1f2d3d;
-  --bg-tertiary: #243447;
-  --text-primary: #e2e8f0;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-  --text-error: #f87171;
-  --border-color: #334155;
-  --border-primary: #334155;
-  --border-accent-bright: #3b82f6;
-  --bg-accent: rgba(59,130,246,0.2);
-  --accent-primary: #3b82f6;
+  --bg-primary: #f8fafc;
+  --bg-secondary: #f1f5f9;
+  --bg-tertiary: #e2e8f0;
+  --text-primary: #1e293b;
+  --text-secondary: #475569;
+  --text-muted: #94a3b8;
+  --text-error: #b91c1c;
+  --border-color: #cbd5e1;
+  --border-primary: #cbd5e1;
+  --border-accent-bright: #2563eb;
+  --bg-accent: rgba(37,99,235,0.1);
+  --accent-primary: #2563eb;
   --accent-secondary: #1d4ed8;
-  --color-hover-bg: #243447;
-  --color-scheme: dark;
-  --select-bg: #1f2d3d;
-  --select-text: #e2e8f0;
-  --option-bg: #1f2d3d;
-  --option-text: #e2e8f0;
-  --ioc-detected-bg: rgba(250,189,47,0.25);
-  --ioc-detected-text: #fabd2f;
-  --ioc-confirmed-bg: rgba(249,38,114,0.25);
-  --ioc-confirmed-text: #fca5a5;
-  --ioc-fp-bg: rgba(100,100,100,0.2);
-  --ioc-fp-text: #666;
+  --color-hover-bg: #e2e8f0;
+  --color-scheme: light;
+  --select-bg: #f1f5f9;
+  --select-text: #1e293b;
+  --option-bg: #f1f5f9;
+  --option-text: #1e293b;
+  --ioc-detected-bg: rgba(255,235,59,0.6);
+  --ioc-detected-text: #5a4a00;
+  --ioc-confirmed-bg: rgba(229,57,53,0.15);
+  --ioc-confirmed-text: #b71c1c;
+  --ioc-fp-bg: rgba(150,150,150,0.2);
+  --ioc-fp-text: #999;
 }
 
 @layer base {

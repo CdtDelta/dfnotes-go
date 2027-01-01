@@ -132,3 +132,26 @@ func TestMatchKey_Equivalence(t *testing.T) {
 		})
 	}
 }
+
+// user_agent is a valid type, never auto-detected, and keyed exactly apart
+// from surrounding whitespace.
+func TestUserAgentType(t *testing.T) {
+	if !ValidType(IOCTypeUserAgent) {
+		t.Fatal("user_agent is not a valid type")
+	}
+	const ua = "Mozilla/5.0 (X11; Linux x86_64) Gecko/20100101 Firefox/121.0"
+	if got := MatchKey(IOCTypeUserAgent, "  "+ua+"\n"); got != ua {
+		t.Errorf("MatchKey = %q, want %q", got, ua)
+	}
+	if MatchKey(IOCTypeUserAgent, ua) == MatchKey(IOCTypeUserAgent, "mozilla/5.0 (x11; linux x86_64) gecko/20100101 firefox/121.0") {
+		t.Error("case variants of a User-Agent share a key")
+	}
+	if got := Defang(ua, IOCTypeUserAgent); got != ua {
+		t.Errorf("Defang changed a User-Agent: %q", got)
+	}
+	for _, m := range DetectIOCs("User-Agent: " + ua) {
+		if m.Type == IOCTypeUserAgent {
+			t.Errorf("user_agent detected automatically: %+v", m)
+		}
+	}
+}

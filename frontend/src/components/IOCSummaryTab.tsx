@@ -42,6 +42,7 @@ const TYPE_COLORS: Record<IOCType, string> = {
     file: 'bg-gray-700 text-gray-300',
     registry_key: 'bg-gray-700 text-gray-300',
     cve: 'bg-red-900 text-red-300',
+    user_agent: 'bg-teal-900 text-teal-300',
 };
 
 const STATUS_BADGE: Record<IOCStatus, string> = {

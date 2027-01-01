@@ -75,8 +75,8 @@ func TestOpenAndMigrate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("query schema version: %v", err)
 	}
-	if version != 19 {
-		t.Fatalf("expected version 19, got %d", version)
+	if version != 20 {
+		t.Fatalf("expected version 20, got %d", version)
 	}
 }
 

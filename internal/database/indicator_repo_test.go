@@ -340,6 +340,31 @@ func TestUpsertFileTypeIsExact(t *testing.T) {
 	}
 }
 
+// A User-Agent string is stored as written and case variants stay apart.
+func TestUpsertUserAgent(t *testing.T) {
+	_, repo := newIndicatorFixture(t)
+	const ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+	a := upsert(t, repo, "b1", ioc.IOCTypeUserAgent, ua, ioc.DetectionMethodManual)
+	if !a.Created || a.Status != ioc.IOCStatusConfirmed {
+		t.Fatalf("manual User-Agent: %+v", a)
+	}
+	again := upsert(t, repo, "b2", ioc.IOCTypeUserAgent, ua, ioc.DetectionMethodPropagated)
+	if again.IndicatorID != a.IndicatorID || again.Created {
+		t.Fatalf("same User-Agent in a later note made a second indicator: %+v", again)
+	}
+	other := upsert(t, repo, "b2", ioc.IOCTypeUserAgent, strings.ToLower(ua), ioc.DetectionMethodManual)
+	if other.IndicatorID == a.IndicatorID {
+		t.Fatal("User-Agent case variants merged")
+	}
+	got, err := repo.GetIndicator(context.Background(), a.IndicatorID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Type != ioc.IOCTypeUserAgent || got.Value != ua || len(got.Occurrences) != 2 {
+		t.Fatalf("stored User-Agent: %+v", got)
+	}
+}
+
 func TestUpsertValidation(t *testing.T) {
 	db, repo := newIndicatorFixture(t)
 	ctx := context.Background()

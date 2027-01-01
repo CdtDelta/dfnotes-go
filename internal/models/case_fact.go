@@ -52,5 +52,6 @@ var PredefinedFactTypes = []string{
 	"file_path",
 	"domain",
 	"registry_key",
+	"user_agent",
 	"custom",
 }

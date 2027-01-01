@@ -278,7 +278,7 @@ const helpSections: HelpSection[] = [
                     No manual action is needed to trigger detection.
                 </p>
                 <h3>Detected Types</h3>
-                <p>The following 12 IOC types are detected:</p>
+                <p>The following 12 IOC types are detected automatically:</p>
                 <ul>
                     <li>IPv4 address</li>
                     <li>IPv6 address</li>
@@ -298,6 +298,10 @@ const helpSections: HelpSection[] = [
                     <code>.pf</code>, <code>.lnk</code>, and <code>.pcap</code> are not treated as domains, so
                     a filename like <code>NTUSER.DAT</code> is not flagged as a domain name.
                 </p>
+                <p>
+                    Two more types, <strong>file</strong> and <strong>User-Agent</strong>, are assigned by
+                    hand only. See Editing IOC Type below.
+                </p>
                 <h3>Case-Wide Status</h3>
                 <p>
                     Each IOC is tracked once per case as an indicator. When you confirm, dismiss, or promote a
@@ -310,7 +314,7 @@ const helpSections: HelpSection[] = [
                     hashes, CVE identifiers, registry keys, Windows paths, and the scheme and host of a URL
                     ignore letter case, so <code>EVIL.example.com</code> and <code>evil.example.com</code> are
                     the same indicator. IPv6 addresses are compared in their canonical form. The manual{' '}
-                    <strong>file</strong> type and Unix paths must match exactly.
+                    <strong>file</strong> and <strong>User-Agent</strong> types and Unix paths must match exactly.
                 </p>
                 <h3>Highlight Colors</h3>
                 <ul>
@@ -395,6 +399,15 @@ const helpSections: HelpSection[] = [
                     This type is not auto-detected; choose it when marking a value manually or by correcting
                     the type of an existing IOC in the Summary tab.
                 </p>
+                <p>
+                    <strong>User-Agent</strong> is a supported IOC type for browser and tool User-Agent
+                    strings (e.g. <code>Mozilla/5.0 (Windows NT 10.0; Win64; x64) ...</code>). It is not
+                    auto-detected, because the text is free-form: select the whole string in a committed
+                    block, right-click, and choose <strong>Mark as IOC</strong>. The type is pre-selected
+                    when the selection starts like a User-Agent. The string is matched exactly as written,
+                    including letter case, and is shown without defanging. Notes committed later that
+                    contain the same string are linked to it automatically.
+                </p>
                 <h3>Promoting to Case Facts</h3>
                 <p>
                     Detected or confirmed IOCs can be promoted to Case Facts when they turn out to be
@@ -447,7 +460,7 @@ const helpSections: HelpSection[] = [
                 <h3>Fact Fields</h3>
                 <ul>
                     <li><strong>Type</strong> -- the kind of fact. Choose from the predefined list (username,
-                        hostname, IP address, timezone, and so on) or select <strong>Custom</strong> for
+                        hostname, IP address, timezone, User-Agent, and so on) or select <strong>Custom</strong> for
                         anything that does not fit a predefined category.</li>
                     <li><strong>Description</strong> -- a short label identifying this specific fact
                         (e.g. "Suspect primary account" or "Workstation local time offset").</li>
@@ -1061,11 +1074,12 @@ const helpSections: HelpSection[] = [
                 <h3>Themes</h3>
                 <p>
                     Select a theme via View &gt; Theme. The theme is applied immediately and persisted
-                    across restarts. Available themes:
+                    across restarts. A new installation starts on Light; a theme already saved on this
+                    computer is kept. Available themes:
                 </p>
                 <ul>
-                    <li>Forensic Dark (default), Classic Dark, High Contrast</li>
-                    <li>Light, Solarized Dark, Monokai, Dracula</li>
+                    <li>Light (default), Forensic Dark, Classic Dark, High Contrast</li>
+                    <li>Solarized Dark, Monokai, Dracula</li>
                     <li>Nord, Gruvbox, Matrix, Forensic Blue</li>
                 </ul>
                 <h3>Database Location</h3>
