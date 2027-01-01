@@ -54,3 +54,4 @@ build/darwin/appicon.icns
 
 # Written by wails build. Tracking it made every release build report a modified tree.
 frontend/package.json.md5
+build/verify/
