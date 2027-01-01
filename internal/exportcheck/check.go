@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"dfnotes-go/internal/keyfile"
+	"dfnotes-go/internal/receipt"
 	"dfnotes-go/internal/verify"
 )
 
@@ -58,6 +59,9 @@ type Options struct {
 	// KeyFiles are the examiner public key files the person was given,
 	// separately from the export. With none, nothing can be verified.
 	KeyFiles []string
+	// ReceiptFiles are chain receipts the person was given or kept earlier,
+	// separately from the export. Each must still be part of the chain.
+	ReceiptFiles []string
 	// Version is the checker's version, for the report.
 	Version string
 	// Now is the time for the report; zero means the current time.
@@ -113,6 +117,18 @@ type Report struct {
 
 	Images ImageReport
 
+	// Receipt is the outcome for the chain receipt inside the export, and
+	// OutsideReceipts for each receipt file given with -receipt.
+	Receipt         ReceiptReport
+	OutsideReceipts []ReceiptReport
+
+	// V1Notes and V2Notes count the notes by signing payload version. What
+	// a pass does not show differs between them.
+	V1Notes int
+	V2Notes int
+	// IgnoredMore counts ignored files that Ignored has no room to list.
+	IgnoredMore int
+
 	// Ignored lists file manager leftovers found in the export's folders.
 	// They are never opened and do not affect the verdict.
 	Ignored []string
@@ -138,7 +154,19 @@ func leftover(e dirEntry) bool {
 func (r *Report) ignore(p string) {
 	if len(r.Ignored) < maxProblemsShown {
 		r.Ignored = append(r.Ignored, clean(p, 200))
+	} else {
+		r.IgnoredMore++
 	}
+}
+
+// ReceiptReport is the outcome for one chain receipt.
+type ReceiptReport struct {
+	File      string // path as given, or "chain_receipt.json" for the export's own
+	Present   bool
+	OK        bool
+	NoteCount int
+	IssuedAt  string
+	Detail    string
 }
 
 // ImageReport is the comparison of image files with the export's own list.
@@ -149,14 +177,32 @@ type ImageReport struct {
 	Problems []string
 }
 
-// Limits is the fixed list of what a passing result does not show. It is
-// printed with every report, whatever the verdict.
-var Limits = []string{
-	"Notes removed from the end. If the most recent notes were removed and the list shortened to match, the notes that remain still verify. Compare the number of notes and the last note's time with what the examiner states.",
-	"Which evidence item a note is filed under. The signature covers a note's text, time, id and position in the chain, not the item it was filed against.",
-	"Images. Image files are compared with the export's own list, which is not signed. A note's text is signed, the picture it refers to is not.",
-	"Everything else in the export. The audit log, tasks, timeline, case facts, indicators, case details and the PDF report are not signed.",
-	"Who holds the key. A pass shows the notes were signed with the key in your key file. That the key belongs to the examiner rests on how you received the key file, which is why it must reach you separately from the export.",
+// Limits returns what a passing result does not show, for this export. It
+// is printed with every report, whatever the verdict. What is listed depends
+// on which signing payload versions the export's notes use and on whether a
+// receipt was checked.
+func (r *Report) Limits() []string {
+	var out []string
+	switch {
+	case len(r.OutsideReceipts) > 0:
+		out = append(out, "Notes removed after your receipt was written are caught. Notes added and removed again between two receipts are not.")
+	case r.Receipt.Present:
+		out = append(out, "Notes removed before the export was written. The export carries a signed chain receipt, so notes removed from the end of the export afterwards are caught. Someone able to sign in as the examiner could still have removed notes and written a new receipt before exporting. A receipt the examiner saved earlier and gave you separately (the -receipt option) closes that.")
+	default:
+		out = append(out, "Notes removed from the end. This export has no chain receipt. If the most recent notes were removed and the list shortened to match, the notes that remain still verify. Compare the number of notes and the last note's time with what the examiner states.")
+	}
+	if r.V1Notes > 0 {
+		out = append(out,
+			fmt.Sprintf("Which evidence item an older note is filed under. %d of the notes were signed under payload version 1, which covers a note's text, time, id and the text of the note before it, not the item it was filed against.", r.V1Notes),
+			"Images in older notes. A version 1 note signs its text, not the pictures it refers to. Their image files are compared only with the export's own list, which is not signed.",
+		)
+	}
+	out = append(out,
+		"Everything else in the export. The audit log, tasks, timeline, case facts, indicators, chain of custody entries, case details and the PDF report are not signed.",
+		"The times. A note's commit time is signed, so it has not been changed since, but it is the time of the examiner's computer.",
+		"Who holds the key. A pass shows the notes were signed with the key in your key file. That the key belongs to the examiner rests on how you received the key file, which is why it must reach you separately from the export.",
+	)
+	return out
 }
 
 type chainFile struct {
@@ -171,6 +217,8 @@ type chainFile struct {
 	TotalBlocks            int           `json:"total_blocks"`
 	FailedBlocks           int           `json:"failed_blocks"`
 	FirstFailureSeq        int           `json:"first_failure_seq"`
+	ReceiptStatus          string        `json:"receipt_status"`
+	ReceiptDetail          string        `json:"receipt_detail"`
 }
 
 type chainRecord struct {
@@ -182,16 +230,24 @@ type chainRecord struct {
 	PrevBlockHash  string  `json:"previous_block_hash"`
 	Signature      string  `json:"signature"`
 	PayloadVersion *int    `json:"payload_version"`
-	HashValid      bool    `json:"hash_valid"`
-	SignatureValid bool    `json:"signature_valid"`
-	LinkValid      bool    `json:"link_valid"`
-	Verdict        string  `json:"verdict"`
-	Detail         string  `json:"detail"`
+	// Payload version 2 fields; empty for version 1 notes and absent from
+	// exports older than format 3.
+	PrevRecordHash      string `json:"previous_record_hash"`
+	AuthorID            string `json:"author_id"`
+	AmendsBlockID       string `json:"amends_block_id"`
+	AmendReason         string `json:"amend_reason"`
+	ReasonHash          string `json:"reason_hash"`
+	AttachmentsManifest string `json:"attachments_manifest"`
+	HashValid           bool   `json:"hash_valid"`
+	SignatureValid      bool   `json:"signature_valid"`
+	LinkValid           bool   `json:"link_valid"`
+	Verdict             string `json:"verdict"`
+	Detail              string `json:"detail"`
 }
 
 // maxChainFormat is the newest chain_verification.json format this build
 // reads. A missing format_version is 1.
-const maxChainFormat = 2
+const maxChainFormat = 3
 
 type attachmentIndex struct {
 	FormatVersion int    `json:"format_version"`
@@ -290,9 +346,10 @@ func Check(opts Options) (*Report, error) {
 
 	checkKey := rep.chooseKey(exportKey)
 
-	recs, files := rep.readNotes(root, cf.Blocks)
-	rep.judge(recs, files, cf.Blocks, cf.CaseID, checkKey)
+	recs, files := rep.readNotes(root, cf.Blocks, cf.CaseID)
+	res := rep.judge(recs, files, cf.Blocks, cf.CaseID, checkKey)
 	rep.checkImages(root)
+	rep.checkReceipts(root, opts.ReceiptFiles, cf.CaseID, checkKey, res)
 	rep.conclude()
 	return rep, nil
 }
@@ -370,7 +427,7 @@ type noteFile struct {
 }
 
 // readNotes finds every note file and pairs it with the records.
-func (r *Report) readNotes(root *os.Root, blocks []chainRecord) ([]verify.Record, map[string]*noteFile) {
+func (r *Report) readNotes(root *os.Root, blocks []chainRecord, caseID string) ([]verify.Record, map[string]*noteFile) {
 	files := map[string]*noteFile{}
 	budget := maxDirEntries
 	add := func(dir, filed string) {
@@ -436,6 +493,7 @@ func (r *Report) readNotes(root *os.Root, blocks []chainRecord) ([]verify.Record
 		add(path.Join("evidence", e.name), e.name[:36])
 	}
 
+	images := r.imageHasher(root)
 	recs := make([]verify.Record, len(blocks))
 	for i, b := range blocks {
 		rec := verify.Record{
@@ -447,6 +505,30 @@ func (r *Report) readNotes(root *os.Root, blocks []chainRecord) ([]verify.Record
 		}
 		if b.PayloadVersion != nil {
 			rec.PayloadVersion = *b.PayloadVersion
+		}
+		if rec.PayloadVersion == verify.PayloadV2 {
+			r.V2Notes++
+			rec.PrevHash = b.PrevRecordHash
+			rec.CaseID = caseID
+			rec.Sequence = b.Sequence
+			rec.AuthorID = b.AuthorID
+			rec.AmendsBlockID = b.AmendsBlockID
+			rec.ReasonHash = b.ReasonHash
+			rec.Reason = b.AmendReason
+			rec.AttachmentsManifest = b.AttachmentsManifest
+			rec.Images = images
+			if b.PrevBlockHash != "" {
+				// One link per note. A version 2 note with a version 1
+				// link beside it is not something the app writes.
+				rec.PrevHash = ""
+			}
+		} else {
+			r.V1Notes++
+			if b.PrevRecordHash != "" || b.AuthorID != "" || b.AmendsBlockID != "" || b.AmendReason != "" || b.ReasonHash != "" || b.AttachmentsManifest != "" {
+				// Version 2 fields on a version 1 note: a reader might take
+				// them as signed. Refuse the note.
+				rec.PrevHash = ""
+			}
 		}
 		if b.EvidenceItemID != nil {
 			rec.EvidenceItemID = *b.EvidenceItemID
@@ -472,7 +554,7 @@ func (r *Report) readNotes(root *os.Root, blocks []chainRecord) ([]verify.Record
 // judge runs the shared rules and adds the checks that only make sense for an
 // export: every note has one file, every file belongs to a note, and each is
 // filed where its record says.
-func (r *Report) judge(recs []verify.Record, files map[string]*noteFile, blocks []chainRecord, caseID string, key ed25519.PublicKey) {
+func (r *Report) judge(recs []verify.Record, files map[string]*noteFile, blocks []chainRecord, caseID string, key ed25519.PublicKey) verify.Result {
 	r.NotesTotal = len(recs)
 	if key == nil {
 		// No key file and no usable key in the export: nothing to check
@@ -538,10 +620,15 @@ func (r *Report) judge(recs []verify.Record, files map[string]*noteFile, blocks 
 				{"previous_block_hash", recs[i].PrevHash},
 				{"evidence_item_id", filed},
 				{"case_id", caseID},
+				{"amends_block_id", recs[i].AmendsBlockID},
+				{"amendment_reason", recs[i].Reason},
 			} {
 				if nf.header[f.key] != f.want {
 					downgrade("tampered", fmt.Sprintf("the header of the note file gives a different %s from the export's list", strings.ReplaceAll(f.key, "_", " ")))
 				}
+			}
+			if recs[i].PayloadVersion == verify.PayloadV2 && nf.header["examiner"] != recs[i].AuthorID {
+				downgrade("tampered", "the header of the note file gives a different examiner from the export's list")
 			}
 		}
 		if !n.OK {
@@ -559,6 +646,130 @@ func (r *Report) judge(recs []verify.Record, files map[string]*noteFile, blocks 
 	sort.Strings(stray)
 	for _, p := range stray {
 		r.fail(fmt.Sprintf("%s is a note file that the export's list of notes does not include, so it was not checked", clean(p, 200)))
+	}
+	return res
+}
+
+// imageHasher returns the function that gives the SHA-256 of an image file
+// in the export's attachments folder, by attachment id. The folder is listed
+// once; a file is hashed the first time a note asks for it.
+func (r *Report) imageHasher(root *os.Root) verify.ImageHasher {
+	var names map[string]string
+	hashes := map[string]string{}
+	return func(id string) (string, bool) {
+		if names == nil {
+			names = map[string]string{}
+			budget := maxDirEntries
+			entries, _ := listDir(root, "attachments", &budget)
+			for _, e := range entries {
+				if e.regular && reAttachFile.MatchString(e.name) {
+					names[e.name[:36]] = e.name
+				}
+			}
+		}
+		if h, ok := hashes[id]; ok {
+			return h, h != ""
+		}
+		name, ok := names[id]
+		if !ok {
+			hashes[id] = ""
+			return "", false
+		}
+		h, _, err := hashFile(root, "attachments/"+name, maxAttachment)
+		if err != nil {
+			h = ""
+		}
+		hashes[id] = h
+		return h, h != ""
+	}
+}
+
+// checkReceipts checks the chain receipt inside the export and any receipt
+// files given from outside. A receipt inside the export must name exactly
+// the export's last note. A receipt from outside may be older: the note it
+// names must still be at the position it names.
+func (r *Report) checkReceipts(root *os.Root, outside []string, caseID string, key ed25519.PublicKey, res verify.Result) {
+	check := func(data []byte, name string) (ReceiptReport, receipt.File, bool) {
+		rr := ReceiptReport{File: clean(name, 400), Present: true}
+		f, err := receipt.Parse(data)
+		if err != nil {
+			rr.Detail = err.Error()
+			return rr, f, false
+		}
+		rr.NoteCount = f.NoteCount
+		rr.IssuedAt = clean(f.IssuedAt, 40)
+		if key == nil {
+			rr.Detail = "there is no key to check the receipt against"
+			return rr, f, false
+		}
+		if _, err := f.Check(key); err != nil {
+			rr.Detail = err.Error()
+			return rr, f, false
+		}
+		if f.CaseID != caseID {
+			rr.Detail = "the chain receipt is for a different case"
+			return rr, f, false
+		}
+		return rr, f, true
+	}
+
+	data, err := readFile(root, "chain_receipt.json", receipt.MaxSize)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		if r.V2Notes > 0 {
+			r.fail("the export has notes that are always exported with a chain receipt, but chain_receipt.json is missing")
+		}
+	case err != nil:
+		r.Receipt = ReceiptReport{File: "chain_receipt.json", Present: true, Detail: "cannot be read: " + clean(err.Error(), 200)}
+		r.fail("chain_receipt.json " + r.Receipt.Detail)
+	default:
+		rr, f, ok := check(data, "chain_receipt.json")
+		if ok {
+			count, head := res.Head()
+			switch {
+			case f.NoteCount > count:
+				rr.Detail = fmt.Sprintf("the receipt records %d notes but the export lists %d: notes were removed from the end", f.NoteCount, count)
+			case f.NoteCount < count:
+				rr.Detail = fmt.Sprintf("the receipt records %d notes but the export lists %d: the receipt is older than the notes", f.NoteCount, count)
+			case f.HeadRecordHash != head:
+				rr.Detail = "the receipt names a different last note from the one the export lists"
+			default:
+				rr.OK = true
+				rr.Detail = fmt.Sprintf("signed %s for %d notes; matches the export's last note", rr.IssuedAt, f.NoteCount)
+			}
+		}
+		r.Receipt = rr
+		if !rr.OK {
+			r.fail("chain receipt in the export: " + rr.Detail)
+		}
+	}
+
+	for _, name := range outside {
+		data, err := readOutsideFile(name, receipt.MaxSize)
+		if err != nil {
+			rr := ReceiptReport{File: clean(name, 400), Present: true, Detail: "cannot be read: " + clean(err.Error(), 200)}
+			r.OutsideReceipts = append(r.OutsideReceipts, rr)
+			r.fail("receipt file " + rr.File + " " + rr.Detail)
+			continue
+		}
+		rr, f, ok := check(data, name)
+		if ok {
+			if res.HasRecordAt(f.NoteCount, f.HeadRecordHash) {
+				rr.OK = true
+				rr.Detail = fmt.Sprintf("signed %s for %d notes; note %d in the export is still the note the receipt names", rr.IssuedAt, f.NoteCount, f.NoteCount)
+				if f.NoteCount == 0 {
+					rr.Detail = fmt.Sprintf("signed %s for a case with no notes yet", rr.IssuedAt)
+				}
+			} else if f.NoteCount > res.TotalBlocks {
+				rr.Detail = fmt.Sprintf("the receipt records %d notes but the export lists only %d: notes are missing from the end", f.NoteCount, res.TotalBlocks)
+			} else {
+				rr.Detail = fmt.Sprintf("note %d in the export is not the note the receipt names: the notes were replaced", f.NoteCount)
+			}
+		}
+		r.OutsideReceipts = append(r.OutsideReceipts, rr)
+		if !rr.OK {
+			r.fail("receipt file " + rr.File + ": " + rr.Detail)
+		}
 	}
 }
 
@@ -672,7 +883,8 @@ var headerKeys = []string{"block_id", "case_id", "evidence_item_id", "committed_
 // blockID is "" and problem says why; a file with a usable header but a
 // damaged body returns the id and a problem.
 //
-// The header must be exactly the seven lines the app writes. A person reads
+// The header must be exactly the seven lines the app writes, plus the two
+// amendment lines when the note amends another. A person reads
 // the header, so judge compares every field in it that the export's list also
 // holds, and a header that says something else fails the note.
 func parseNoteFile(data []byte) (blockID string, header map[string]string, content []byte, problem string) {
@@ -693,10 +905,22 @@ func parseNoteFile(data []byte) (blockID string, header map[string]string, conte
 	if stop > len(start) {
 		lines = strings.Split(string(data[len(start):stop]), "\n")
 	}
-	if len(lines) != len(headerKeys) {
+	if len(lines) != len(headerKeys) && len(lines) != len(headerKeys)+2 {
 		return "", nil, nil, "its header does not have the lines a note header has"
 	}
 	header = map[string]string{}
+	if len(lines) == len(headerKeys)+2 {
+		// An amendment carries two more lines: the note it amends and the
+		// reason. The reason is one line of free text, so it may hold spaces.
+		id, ok1 := strings.CutPrefix(lines[len(headerKeys)], "amends_block_id:")
+		reason, ok2 := strings.CutPrefix(lines[len(headerKeys)+1], "amendment_reason:")
+		id, reason = strings.TrimLeft(id, " "), strings.TrimLeft(reason, " ")
+		if !ok1 || !ok2 || !reUUID.MatchString(id) || reason == "" || strings.ContainsAny(reason, "\t\r") {
+			return "", nil, nil, "its header does not have the lines a note header has"
+		}
+		header["amends_block_id"], header["amendment_reason"] = id, reason
+		lines = lines[:len(headerKeys)]
+	}
 	for i, key := range headerKeys {
 		rest, ok := strings.CutPrefix(lines[i], key+":")
 		value := strings.TrimLeft(rest, " ")

@@ -118,7 +118,7 @@ func TestRecordsVerdicts(t *testing.T) {
 	expect("re-signed, signer key", verdicts(r, otherPub), ok, ok, ok)
 
 	r = fresh()
-	r[1].PayloadVersion = 2
+	r[1].PayloadVersion = 99
 	expect("unknown payload version", verdicts(r, pub), ok, cannot, ok)
 
 	r = fresh()

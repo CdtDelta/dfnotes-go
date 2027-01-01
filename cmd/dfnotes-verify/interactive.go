@@ -27,7 +27,8 @@ func interactive(stdout, stderr io.Writer) int {
 		"This program checks a dfnotes-go case export against the examiner's public key file.\n\n"+
 			"You will be asked for two things:\n"+
 			"1. The folder you extracted the export archive into.\n"+
-			"2. The examiner's public key file, which you should have received separately from the export.\n\n"+
+			"2. The examiner's public key file, which you should have received separately from the export. "+
+			"If the examiner also gave you a chain receipt file, select it together with the key file.\n\n"+
 			"Nothing is changed and nothing is sent anywhere.",
 		zenity.Title(windowTitle), zenity.OKLabel("Continue"), zenity.CancelLabel("Quit"), zenity.Width(460))
 	if err != nil {
@@ -39,15 +40,17 @@ func interactive(stdout, stderr io.Writer) int {
 		return dialogExit(err, stderr)
 	}
 
-	keys, err := zenity.SelectFileMultiple(
-		zenity.Title("Choose the examiner's public key file (Cancel if you have none)"),
-		zenity.FileFilters{{Name: "dfnotes public key (*.json)", Patterns: []string{"*.json"}}},
+	picked, err := zenity.SelectFileMultiple(
+		zenity.Title("Choose the examiner's public key file, and any chain receipt (Cancel if you have none)"),
+		zenity.FileFilters{{Name: "dfnotes public key or chain receipt (*.json)", Patterns: []string{"*.json"}}},
 	)
 	if err != nil && !errors.Is(err, zenity.ErrCanceled) {
 		return dialogExit(err, stderr)
 	}
 
-	rep, code, err := check(exportDir, keys, "")
+	keys, receipts := splitPicked(picked)
+
+	rep, code, err := check(exportDir, keys, receipts, "")
 	if err != nil {
 		zenity.Error(err.Error(), zenity.Title(windowTitle), zenity.Width(460))
 		fmt.Fprintf(stderr, "dfnotes-verify: %s\n", err)
@@ -70,7 +73,7 @@ func interactive(stdout, stderr io.Writer) int {
 		if err != nil {
 			return code
 		}
-		if _, _, err := check(exportDir, keys, path); err != nil {
+		if _, _, err := check(exportDir, keys, receipts, path); err != nil {
 			zenity.Error(err.Error(), zenity.Title(windowTitle), zenity.Width(460))
 			continue
 		}

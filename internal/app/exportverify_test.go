@@ -45,7 +45,12 @@ func writeExportTree(t *testing.T, a *App, caseID string) string {
 	}
 	user := a.session.User()
 	attachments, missing := collectAttachments(ctx, a.noteService, caseID, master, items, byItem)
+	chainReceipt, err := a.noteService.ReceiptFile(ctx, caseID, caseData.CaseNumber)
+	if err != nil {
+		t.Fatal(err)
+	}
 	req := export.ExportRequest{
+		Receipt: chainReceipt, ReceiptCheck: a.noteService.ReceiptCheck(ctx, caseID, raw),
 		CaseID: caseID, ExaminerName: user.Name, ExaminerPubKey: user.PublicKey,
 		Attachments: attachments, MissingAttachments: missing,
 		Decrypt: func(ct []byte) ([]byte, error) {

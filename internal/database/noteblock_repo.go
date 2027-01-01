@@ -17,9 +17,11 @@ func NewNoteBlockRepo(db *DB) *NoteBlockRepo {
 
 // Create stores a committed block and, in the same transaction, removes the
 // draft it was written from: the editor of the same case and evidence item.
+// The case's chain receipt, when given, is replaced in the same transaction,
+// so the stored receipt always names the note just saved.
 // Either both happen or neither does, so a commit can never leave its own
 // text behind as a draft, and a failed commit never loses the draft.
-func (r *NoteBlockRepo) Create(ctx context.Context, block *models.NoteBlock) error {
+func (r *NoteBlockRepo) Create(ctx context.Context, block *models.NoteBlock, receipt *models.ChainReceipt) error {
 	evidenceItemID := ""
 	if block.EvidenceItemID != nil {
 		evidenceItemID = *block.EvidenceItemID
@@ -31,13 +33,27 @@ func (r *NoteBlockRepo) Create(ctx context.Context, block *models.NoteBlock) err
 		}
 		defer tx.Rollback()
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO note_blocks (block_id, case_id, evidence_item_id, amends_block_id, content_hash, prev_hash, signature, encrypted_body, author_id, created_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO note_blocks (block_id, case_id, evidence_item_id, amends_block_id, content_hash, prev_hash, signature, encrypted_body, author_id, created_at,
+			                          payload_version, sequence, attachments_manifest, reason_hash, amend_reason)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			block.BlockID, block.CaseID, nullString(block.EvidenceItemID), nullString(block.AmendsBlockID),
 			block.ContentHash, block.PrevHash, block.Signature, block.EncryptedBody,
 			block.AuthorID, FormatTime(block.CreatedAt),
+			block.PayloadVersion, block.Sequence, block.AttachmentsManifest, block.ReasonHash, block.EncryptedReason,
 		); err != nil {
 			return wrapError(err)
+		}
+		if receipt != nil {
+			if _, err := tx.ExecContext(ctx,
+				`INSERT INTO chain_receipts (case_id, note_count, head_record_hash, issued_at, signature)
+				 VALUES (?, ?, ?, ?, ?)
+				 ON CONFLICT(case_id) DO UPDATE SET note_count = excluded.note_count,
+				   head_record_hash = excluded.head_record_hash, issued_at = excluded.issued_at,
+				   signature = excluded.signature`,
+				receipt.CaseID, receipt.NoteCount, receipt.HeadRecordHash, FormatTime(receipt.IssuedAt), receipt.Signature,
+			); err != nil {
+				return wrapError(err)
+			}
 		}
 		if _, err := tx.ExecContext(ctx,
 			`DELETE FROM note_drafts WHERE case_id = ? AND evidence_item_id = ?`,
@@ -51,7 +67,7 @@ func (r *NoteBlockRepo) Create(ctx context.Context, block *models.NoteBlock) err
 
 func (r *NoteBlockRepo) GetByID(ctx context.Context, blockID string) (*models.NoteBlock, error) {
 	row := r.db.QueryRowContext(ctx,
-		`SELECT block_id, case_id, evidence_item_id, amends_block_id, content_hash, prev_hash, signature, encrypted_body, author_id, created_at
+		`SELECT `+blockColumns+`
 		 FROM note_blocks WHERE block_id = ?`, blockID)
 
 	block, err := r.scanBlock(row)
@@ -69,7 +85,7 @@ func (r *NoteBlockRepo) GetByID(ctx context.Context, blockID string) (*models.No
 
 func (r *NoteBlockRepo) ListByCase(ctx context.Context, caseID string) ([]models.NoteBlock, error) {
 	rows, err := r.db.QueryContext(ctx,
-		`SELECT block_id, case_id, evidence_item_id, amends_block_id, content_hash, prev_hash, signature, encrypted_body, author_id, created_at
+		`SELECT `+blockColumns+`
 		 FROM note_blocks WHERE case_id = ? ORDER BY created_at ASC`, caseID)
 	if err != nil {
 		return nil, wrapError(err)
@@ -99,15 +115,16 @@ func (r *NoteBlockRepo) ListByCase(ctx context.Context, caseID string) ([]models
 	return blocks, nil
 }
 
-// ListByCaseChainOrder returns all blocks for a case ordered by SQLite rowid
-// ascending. rowid is monotonic with insertion order, so this is true chain
-// order and is immune to same-second created_at ties. Do not use for display
+// ListByCaseChainOrder returns all blocks for a case ordered by their stored
+// sequence number, which is chain order: signed for version 2 notes, filled
+// in by migration 019 from the saved order for version 1 notes. It is immune
+// to same-second created_at ties. Do not use for display
 // (ListByCase owns display ordering); use only for chain verification.
 // Tags are not loaded because the verifier does not need them.
 func (r *NoteBlockRepo) ListByCaseChainOrder(ctx context.Context, caseID string) ([]models.NoteBlock, error) {
 	rows, err := r.db.QueryContext(ctx,
-		`SELECT block_id, case_id, evidence_item_id, amends_block_id, content_hash, prev_hash, signature, encrypted_body, author_id, created_at
-		 FROM note_blocks WHERE case_id = ? ORDER BY rowid ASC`, caseID)
+		`SELECT `+blockColumns+`
+		 FROM note_blocks WHERE case_id = ? ORDER BY sequence ASC`, caseID)
 	if err != nil {
 		return nil, wrapError(err)
 	}
@@ -130,7 +147,7 @@ func (r *NoteBlockRepo) ListByCaseChainOrder(ctx context.Context, caseID string)
 
 func (r *NoteBlockRepo) ListByEvidence(ctx context.Context, evidenceItemID string) ([]models.NoteBlock, error) {
 	rows, err := r.db.QueryContext(ctx,
-		`SELECT block_id, case_id, evidence_item_id, amends_block_id, content_hash, prev_hash, signature, encrypted_body, author_id, created_at
+		`SELECT `+blockColumns+`
 		 FROM note_blocks WHERE evidence_item_id = ? ORDER BY created_at ASC`, evidenceItemID)
 	if err != nil {
 		return nil, wrapError(err)
@@ -166,8 +183,8 @@ func (r *NoteBlockRepo) ListByEvidence(ctx context.Context, evidenceItemID strin
 // share a second, and a corrected clock can give a later block an earlier time.
 func (r *NoteBlockRepo) GetLastBlock(ctx context.Context, caseID string) (*models.NoteBlock, error) {
 	row := r.db.QueryRowContext(ctx,
-		`SELECT block_id, case_id, evidence_item_id, amends_block_id, content_hash, prev_hash, signature, encrypted_body, author_id, created_at
-		 FROM note_blocks WHERE case_id = ? ORDER BY rowid DESC LIMIT 1`, caseID)
+		`SELECT `+blockColumns+`
+		 FROM note_blocks WHERE case_id = ? ORDER BY sequence DESC LIMIT 1`, caseID)
 
 	block, err := r.scanBlock(row)
 	if err != nil {
@@ -207,10 +224,13 @@ func (r *NoteBlockRepo) scanBlock(s scanner) (*models.NoteBlock, error) {
 	var block models.NoteBlock
 	var evidenceItemID, amendsBlockID sql.NullString
 	var createdAt string
+	var sequence sql.NullInt64
 
 	err := s.Scan(&block.BlockID, &block.CaseID, &evidenceItemID, &amendsBlockID,
 		&block.ContentHash, &block.PrevHash, &block.Signature, &block.EncryptedBody,
-		&block.AuthorID, &createdAt)
+		&block.AuthorID, &createdAt,
+		&block.PayloadVersion, &sequence, &block.AttachmentsManifest, &block.ReasonHash, &block.EncryptedReason)
+	block.Sequence = int(sequence.Int64)
 	if err != nil {
 		return nil, wrapError(err)
 	}
@@ -230,4 +250,23 @@ func nullString(s *string) interface{} {
 		return nil
 	}
 	return *s
+}
+
+// blockColumns is the column list every note query reads, in scanBlock order.
+const blockColumns = `block_id, case_id, evidence_item_id, amends_block_id, content_hash, prev_hash, signature, encrypted_body, author_id, created_at,
+		payload_version, sequence, attachments_manifest, reason_hash, amend_reason`
+
+// GetReceipt returns the case's stored chain receipt, or models.ErrNotFound
+// when the case has none yet (no note committed since v0.15.0).
+func (r *NoteBlockRepo) GetReceipt(ctx context.Context, caseID string) (*models.ChainReceipt, error) {
+	var rc models.ChainReceipt
+	var issuedAt string
+	err := r.db.QueryRowContext(ctx,
+		`SELECT case_id, note_count, head_record_hash, issued_at, signature FROM chain_receipts WHERE case_id = ?`, caseID).
+		Scan(&rc.CaseID, &rc.NoteCount, &rc.HeadRecordHash, &issuedAt, &rc.Signature)
+	if err != nil {
+		return nil, wrapError(err)
+	}
+	rc.IssuedAt, _ = ParseTime(issuedAt)
+	return &rc, nil
 }

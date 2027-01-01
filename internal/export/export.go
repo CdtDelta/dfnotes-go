@@ -16,9 +16,11 @@ import (
 	"strings"
 	"time"
 
+	"dfnotes-go/internal/crypto"
 	"dfnotes-go/internal/ioc"
 	"dfnotes-go/internal/keyfile"
 	"dfnotes-go/internal/models"
+	"dfnotes-go/internal/receipt"
 	"dfnotes-go/internal/services"
 	"dfnotes-go/internal/verify"
 	"dfnotes-go/internal/version"
@@ -46,6 +48,13 @@ type ExportRequest struct {
 	MissingAttachments []MissingAttachment
 	// AuditLog is the case's audit entries, oldest first.
 	AuditLog []models.AuditLog
+
+	// Receipt is the case's stored chain receipt as a file, nil when the case
+	// has none yet. ReceiptCheck compares the chain with the stored receipt
+	// and returns verify.ReceiptOK, ReceiptNone or ReceiptFailed with a
+	// sentence; nil skips it.
+	Receipt      *receipt.File
+	ReceiptCheck func(verify.Result) (status, detail string)
 }
 
 type caseMetadata struct {
@@ -74,18 +83,29 @@ type blockRecord struct {
 	Signature      string `json:"signature"` // base64-encoded raw Ed25519 signature
 	// PayloadVersion names the signing payload the note was signed under, so
 	// a checker knows which rules to apply. A file without it is version 1.
-	PayloadVersion int    `json:"payload_version"`
-	HashValid      bool   `json:"hash_valid"`
-	SignatureValid bool   `json:"signature_valid"`
-	LinkValid      bool   `json:"link_valid"`
-	Verdict        string `json:"verdict"`
-	Detail         string `json:"detail"`
+	PayloadVersion int `json:"payload_version"`
+	// The fields below are set for payload version 2 notes and empty for
+	// version 1. For a version 2 note previous_block_hash is empty and
+	// previous_record_hash holds the link, which is to the whole previous
+	// record and not to its text.
+	PrevRecordHash      string `json:"previous_record_hash"`
+	AuthorID            string `json:"author_id"`
+	AmendsBlockID       string `json:"amends_block_id"`
+	AmendReason         string `json:"amend_reason"`
+	ReasonHash          string `json:"reason_hash"`
+	AttachmentsManifest string `json:"attachments_manifest"`
+	HashValid           bool   `json:"hash_valid"`
+	SignatureValid      bool   `json:"signature_valid"`
+	LinkValid           bool   `json:"link_valid"`
+	Verdict             string `json:"verdict"`
+	Detail              string `json:"detail"`
 }
 
-// chainVerificationFormatVersion is 2 since the file gained format_version,
-// examiner_key_fingerprint_sha256 and payload_version. Files written before
-// that carry no version and are read as 1.
-const chainVerificationFormatVersion = 2
+// chainVerificationFormatVersion is 3 since the file gained the payload
+// version 2 fields and the receipt outcome (v0.15.0). It was 2 when it gained
+// format_version, examiner_key_fingerprint_sha256 and payload_version
+// (v0.14.8). Files written before that carry no version and are read as 1.
+const chainVerificationFormatVersion = 3
 
 type chainVerification struct {
 	FormatVersion     int    `json:"format_version"`
@@ -102,6 +122,11 @@ type chainVerification struct {
 	TotalBlocks            int           `json:"total_blocks"`
 	FailedBlocks           int           `json:"failed_blocks"`
 	FirstFailureSeq        int           `json:"first_failure_seq"`
+	// ReceiptStatus says how the chain compared with the case's chain
+	// receipt when the export was written: "ok", "none" or "failed". The
+	// receipt itself is chain_receipt.json.
+	ReceiptStatus string `json:"receipt_status"`
+	ReceiptDetail string `json:"receipt_detail"`
 }
 
 type taskExport struct {
@@ -389,7 +414,17 @@ func WriteTree(
 
 	// --- chain_verification.json ---
 	progress("verifying chain", 75)
-	cv := buildChainVerification(caseData, rawBlocks, ed25519.PublicKey(req.ExaminerPubKey), req.Decrypt)
+	cv := buildChainVerification(caseData, rawBlocks, ed25519.PublicKey(req.ExaminerPubKey), req)
+	// --- chain_receipt.json ---
+	if req.Receipt != nil {
+		data, err := req.Receipt.Marshal()
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(tmpDir, "chain_receipt.json"), data, 0o600); err != nil {
+			return fmt.Errorf("write chain_receipt.json: %w", err)
+		}
+	}
 	if err := writeJSON(filepath.Join(tmpDir, "chain_verification.json"), cv); err != nil {
 		return err
 	}
@@ -457,7 +492,13 @@ func partialArchivePath(archivePath string) (string, error) {
 	return "", fmt.Errorf("name temporary archive: no unused name next to %s", archivePath)
 }
 
+// formatBlockFile writes a note file: a seven-line header, two more lines
+// when the note is an amendment, then the note text exactly as it was hashed.
 func formatBlockFile(block services.NoteBlockResponse, evidenceItemID string, seq int) string {
+	amendment := ""
+	if block.AmendsBlockID != "" {
+		amendment = fmt.Sprintf("amends_block_id:     %s\namendment_reason:    %s\n", block.AmendsBlockID, cleanLine(block.AmendReason))
+	}
 	return fmt.Sprintf(`<!--
 dfnotes-go Block Record
 block_id:            %s
@@ -467,16 +508,25 @@ committed_at:        %s
 content_hash:        %s
 previous_block_hash: %s
 examiner:            %s
--->
+%s-->
 
 %s
 `, block.BlockID, block.CaseID, evidenceItemID, block.CreatedAt,
-		block.ContentHash, block.PrevHash, block.AuthorID, block.Content)
+		block.ContentHash, block.PrevHash, block.AuthorID, amendment, block.Content)
 }
 
-func buildChainVerification(caseData *services.CaseResponse, rawBlocks []models.NoteBlock, pubKey ed25519.PublicKey, decrypt func([]byte) ([]byte, error)) chainVerification {
+func buildChainVerification(caseData *services.CaseResponse, rawBlocks []models.NoteBlock, pubKey ed25519.PublicKey, req ExportRequest) chainVerification {
 	pubKeyHex := hex.EncodeToString(pubKey)
-	res := verify.Chain(rawBlocks, pubKey, decrypt)
+	// Images are checked against the very files this export carries.
+	exported := make(map[string]string, len(req.Attachments))
+	for _, att := range req.Attachments {
+		exported[att.ID] = crypto.HashContent(att.Data)
+	}
+	images := func(id string) (string, bool) { h, ok := exported[id]; return h, ok }
+	res := verify.ChainWithImages(rawBlocks, pubKey, req.Decrypt, images)
+	if req.ReceiptCheck != nil {
+		res.ApplyReceipt(req.ReceiptCheck(res))
+	}
 
 	records := make([]blockRecord, 0, len(res.Blocks))
 	for i, br := range res.Blocks {
@@ -485,28 +535,39 @@ func buildChainVerification(caseData *services.CaseResponse, rawBlocks []models.
 			evidID = br.EvidenceItemID
 		}
 		// Raw signing-payload fields come from the same ordered rawBlocks slice
-		// so a third party can rebuild crypto.SigningPayload and verify independently.
-		var prevHash, contentHash, sig string
-		if i < len(rawBlocks) {
-			prevHash = rawBlocks[i].PrevHash
-			contentHash = rawBlocks[i].ContentHash
-			sig = base64.StdEncoding.EncodeToString(rawBlocks[i].Signature)
-		}
-		records = append(records, blockRecord{
+		// so a third party can rebuild the signed payload and verify independently.
+		rec := blockRecord{
 			BlockID:        br.BlockID,
 			Sequence:       br.Sequence,
 			EvidenceItemID: evidID,
 			CommittedAt:    br.CommittedAt,
-			ContentHash:    contentHash,
-			PrevBlockHash:  prevHash,
-			Signature:      sig,
-			PayloadVersion: verify.CurrentPayloadVersion,
+			PayloadVersion: br.PayloadVersion,
 			HashValid:      br.HashValid,
 			SignatureValid: br.SignatureValid,
 			LinkValid:      br.LinkValid,
 			Verdict:        string(br.Verdict),
 			Detail:         br.Detail,
-		})
+		}
+		if i < len(rawBlocks) {
+			b := rawBlocks[i]
+			rec.ContentHash = b.ContentHash
+			rec.Signature = base64.StdEncoding.EncodeToString(b.Signature)
+			if verify.Version(b) == verify.PayloadV2 {
+				rec.PrevRecordHash = b.PrevHash
+				rec.AuthorID = b.AuthorID
+				rec.ReasonHash = b.ReasonHash
+				rec.AttachmentsManifest = b.AttachmentsManifest
+				if b.AmendsBlockID != nil {
+					rec.AmendsBlockID = *b.AmendsBlockID
+					if reason, err := req.Decrypt(b.EncryptedReason); err == nil {
+						rec.AmendReason = string(reason)
+					}
+				}
+			} else {
+				rec.PrevBlockHash = b.PrevHash
+			}
+		}
+		records = append(records, rec)
 	}
 
 	return chainVerification{
@@ -521,6 +582,8 @@ func buildChainVerification(caseData *services.CaseResponse, rawBlocks []models.
 		TotalBlocks:            res.TotalBlocks,
 		FailedBlocks:           res.FailedBlocks,
 		FirstFailureSeq:        res.FirstFailureSeq,
+		ReceiptStatus:          res.ReceiptStatus,
+		ReceiptDetail:          res.ReceiptDetail,
 	}
 }
 

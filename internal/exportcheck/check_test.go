@@ -228,7 +228,7 @@ func TestGenuineExportVerifies(t *testing.T) {
 		t.Fatalf("counts: %+v", rep)
 	}
 	text := rep.Text()
-	for _, want := range []string{"Result: VERIFIED", keyfile.Display(keyfile.Fingerprint(fx.pub)), "Same key as your key file", "What this result does not show", "5. Who holds the key"} {
+	for _, want := range []string{"Result: VERIFIED", keyfile.Display(keyfile.Fingerprint(fx.pub)), "Same key as your key file", "What this result does not show", "Who holds the key"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("report lacks %q:\n%s", want, text)
 		}
@@ -409,7 +409,7 @@ func TestChainFileIsReadStrictly(t *testing.T) {
 		return string(data)
 	}
 	cases := map[string]func(fx *fixture){
-		"unknown format version": func(fx *fixture) { fx.chain["format_version"] = 3; fx.write() },
+		"unknown format version": func(fx *fixture) { fx.chain["format_version"] = 99; fx.write() },
 		"format version zero":    func(fx *fixture) { fx.chain["format_version"] = 0; fx.write() },
 		"unknown field":          func(fx *fixture) { fx.chain["chain_head"] = "x"; fx.write() },
 		"unknown field in a note": func(fx *fixture) {

@@ -94,6 +94,26 @@ func (r *Report) Text() string {
 		line("Last note in the export: number %d, committed %s.", last.Sequence, last.CommittedAt)
 	}
 
+	heading("Chain receipt")
+	switch {
+	case !r.Receipt.Present:
+		wrap(&b, "The export has no chain receipt. Exports written before v0.15.0, and cases with no note committed since, have none.", "")
+	case r.Receipt.OK:
+		wrap(&b, "In the export: "+r.Receipt.Detail+".", "")
+	default:
+		wrap(&b, "In the export: FAILED. "+r.Receipt.Detail+".", "")
+	}
+	for _, rr := range r.OutsideReceipts {
+		status := "FAILED. "
+		if rr.OK {
+			status = ""
+		}
+		wrap(&b, "Receipt file "+rr.File+": "+status+rr.Detail+".", "")
+	}
+	if r.NotesTotal > 0 {
+		line("Notes by signing version: %d version 2, %d version 1.", r.V2Notes, r.V1Notes)
+	}
+
 	heading("Images")
 	switch {
 	case !r.Images.Checked:
@@ -102,6 +122,9 @@ func (r *Report) Text() string {
 		line("%d listed, %d match the export's own list. Problems are listed above.", r.Images.Listed, r.Images.Matching)
 	default:
 		line("%d listed, %d match the export's own list. That list is not signed.", r.Images.Listed, r.Images.Matching)
+		if r.V2Notes > 0 {
+			wrap(&b, "Each version 2 note also signs the hash of every image it shows, and those images were checked against the notes.", "")
+		}
 	}
 
 	if len(r.Ignored) > 0 {
@@ -110,10 +133,13 @@ func (r *Report) Text() string {
 		for _, p := range r.Ignored {
 			line("  %s", p)
 		}
+		if r.IgnoredMore > 0 {
+			line("  %d more not listed", r.IgnoredMore)
+		}
 	}
 
 	heading("What this result does not show")
-	for i, l := range Limits {
+	for i, l := range r.Limits() {
 		wrap(&b, l, fmt.Sprintf("%d. ", i+1))
 	}
 	return b.String()

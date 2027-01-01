@@ -27,7 +27,8 @@ type EvidenceRepository interface {
 }
 
 type NoteBlockRepository interface {
-	Create(ctx context.Context, block *NoteBlock) error
+	Create(ctx context.Context, block *NoteBlock, receipt *ChainReceipt) error
+	GetReceipt(ctx context.Context, caseID string) (*ChainReceipt, error)
 	GetByID(ctx context.Context, blockID string) (*NoteBlock, error)
 	ListByCase(ctx context.Context, caseID string) ([]NoteBlock, error)
 	ListByEvidence(ctx context.Context, evidenceItemID string) ([]NoteBlock, error)

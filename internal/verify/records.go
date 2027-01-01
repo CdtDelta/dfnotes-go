@@ -2,26 +2,10 @@ package verify
 
 import (
 	"crypto/ed25519"
-	"regexp"
 	"time"
 
 	"dfnotes-go/internal/crypto"
 )
-
-// PayloadV1 is the signing payload every note has used so far: content hash,
-// previous hash, commit time and block id (crypto.SigningPayload). An export
-// labels each note with the version it was signed under. A missing label
-// means 1, because exports written before the label existed are all version 1.
-const PayloadV1 = 1
-
-// CurrentPayloadVersion is the version the app signs new notes with.
-const CurrentPayloadVersion = PayloadV1
-
-// KnownPayloadVersion reports whether this build knows how to verify a note
-// signed under version v. A note under an unknown version is never passed.
-func KnownPayloadVersion(v int) bool {
-	return v == PayloadV1
-}
 
 // Record is one note as a case export lists it: the signed fields as text,
 // the signature, and the note's text as found in the export. It is the input
@@ -35,17 +19,26 @@ type Record struct {
 	PrevHash       string
 	Signature      []byte
 	PayloadVersion int
+
+	// Version 2 fields, as written in the export. PrevHash above holds the
+	// previous record hash for a version 2 note.
+	CaseID              string
+	Sequence            int
+	AuthorID            string
+	AmendsBlockID       string
+	ReasonHash          string
+	AttachmentsManifest string
+	// Reason is the amendment reason as found in the export.
+	Reason string
+	// Images gives the SHA-256 of each image file found in the export, by
+	// attachment id. Nil skips the image data check.
+	Images ImageHasher
 	// Content is the note text. HaveContent is false when the export holds no
 	// usable note file for the record; NoContentDetail then says why.
 	Content         []byte
 	HaveContent     bool
 	NoContentDetail string
 }
-
-var (
-	reHash    = regexp.MustCompile(`^[0-9a-f]{64}$`)
-	reBlockID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-)
 
 // recordProblem returns why a record cannot be checked at all, or "". The
 // signed fields are joined with a separator byte to form the payload, so each
@@ -86,9 +79,13 @@ func Records(recs []Record, pubKey ed25519.PublicKey) Result {
 				BlockID:        r.BlockID,
 				EvidenceItemID: r.EvidenceItemID,
 				CommittedAt:    r.CommittedAt,
+				PayloadVersion: r.PayloadVersion,
+				AmendsBlockID:  r.AmendsBlockID,
+				IsAmendment:    r.AmendsBlockID != "",
 			},
 			contentHash:   r.ContentHash,
 			prevHash:      r.PrevHash,
+			sequence:      r.Sequence,
 			noBodyDetail:  r.NoContentDetail,
 			sigFailDetail: "signature invalid (not signed by this key, or the hash, previous hash, time or id was altered)",
 		}
@@ -99,12 +96,38 @@ func Records(recs []Record, pubKey ed25519.PublicKey) Result {
 		if problem != "" {
 			it.cannotVerify = problem
 		} else {
-			payload := crypto.SigningPayload(r.ContentHash, r.PrevHash, t, r.BlockID)
-			it.check.SignatureValid = crypto.Verify(pubKey, payload, r.Signature)
+			var payload []byte
+			if r.PayloadVersion == PayloadV2 {
+				n := crypto.NoteV2{
+					CaseID: r.CaseID, BlockID: r.BlockID, Sequence: r.Sequence, CreatedAt: t,
+					AuthorID: r.AuthorID, EvidenceItemID: r.EvidenceItemID,
+					AmendsBlockID: r.AmendsBlockID, ReasonHash: r.ReasonHash,
+					ContentHash: r.ContentHash, AttachmentsHash: ManifestHash(r.AttachmentsManifest),
+					PrevRecordHash: r.PrevHash,
+				}
+				if v2FieldsOK(n) {
+					payload = crypto.SigningPayloadV2(n)
+				}
+				it.sigFailDetail = "signature invalid (not signed by this key, or a signed field or the image list was altered)"
+			} else {
+				payload = crypto.SigningPayload(r.ContentHash, r.PrevHash, t, r.BlockID)
+			}
+			if payload != nil {
+				it.check.SignatureValid = crypto.Verify(pubKey, payload, r.Signature)
+				it.result.RecordHash = crypto.RecordHash(payload, r.Signature)
+			}
 			if r.HaveContent {
 				it.check.Decrypted = true
 				it.check.HashChecked = true
 				it.check.HashValid = crypto.HashContent(r.Content) == r.ContentHash
+			}
+			if r.PayloadVersion == PayloadV2 && it.check.SignatureValid && it.check.HashValid {
+				if p := imageProblem(r.Content, r.AttachmentsManifest, r.Images); p != "" {
+					it.tamperDetail = p
+				}
+				if r.AmendsBlockID != "" && crypto.HashContent([]byte(r.Reason)) != r.ReasonHash {
+					it.tamperDetail = "amendment reason was altered or removed"
+				}
 			}
 		}
 		items[i] = it

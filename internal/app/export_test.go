@@ -78,13 +78,25 @@ func TestCollectAttachments(t *testing.T) {
 	if err != nil {
 		t.Fatalf("save attachment: %v", err)
 	}
-	const ghost = "0a1b2c3d-aaaa-bbbb-cccc-ddddeeeeffff"
+	// A note can only be committed with images the case holds, so the lost
+	// image is attached, committed, and then removed behind the app's back.
+	lost, err := a.SaveAttachment(services.SaveAttachmentRequest{
+		CaseID: caseID, Filename: "lost.png", ContentType: "image/png",
+		Data: base64.StdEncoding.EncodeToString([]byte("\x89PNG lost image")),
+	})
+	if err != nil {
+		t.Fatalf("save second attachment: %v", err)
+	}
+	ghost := lost.AttachmentID
 	note, err := a.noteService.CommitNote(a.ctx, services.CommitNoteRequest{
 		CaseID:  caseID,
 		Content: "Login prompt: ![shot](attachment:" + att.AttachmentID + ")\n\nLost: ![gone](attachment:" + ghost + ")",
 	})
 	if err != nil {
 		t.Fatalf("commit note: %v", err)
+	}
+	if _, err := a.db.Exec(`DELETE FROM attachments WHERE attachment_id = ?`, ghost); err != nil {
+		t.Fatalf("remove attachment: %v", err)
 	}
 
 	master, err := a.noteService.ListNotes(a.ctx, caseID)

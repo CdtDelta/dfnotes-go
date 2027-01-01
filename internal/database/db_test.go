@@ -75,8 +75,8 @@ func TestOpenAndMigrate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("query schema version: %v", err)
 	}
-	if version != 18 {
-		t.Fatalf("expected version 18, got %d", version)
+	if version != 19 {
+		t.Fatalf("expected version 19, got %d", version)
 	}
 }
 
@@ -337,30 +337,32 @@ func TestNoteBlockRepoCRUD(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 
 	block1 := &models.NoteBlock{
-		BlockID:       "block-1",
-		CaseID:        c.CaseID,
-		ContentHash:   "hash1",
-		PrevHash:      "genesis",
+		BlockID:        "block-1",
+		CaseID:         c.CaseID,
+		ContentHash:    "hash1",
+		PrevHash:       "genesis",
+		PayloadVersion: 2, Sequence: 1,
 		Signature:     []byte("sig1"),
 		EncryptedBody: []byte("body1"),
 		AuthorID:      user.UserID,
 		CreatedAt:     now,
 	}
-	if err := repo.Create(ctx, block1); err != nil {
+	if err := repo.Create(ctx, block1, nil); err != nil {
 		t.Fatalf("Create block1: %v", err)
 	}
 
 	block2 := &models.NoteBlock{
-		BlockID:       "block-2",
-		CaseID:        c.CaseID,
-		ContentHash:   "hash2",
-		PrevHash:      "hash1",
+		BlockID:        "block-2",
+		CaseID:         c.CaseID,
+		ContentHash:    "hash2",
+		PrevHash:       "hash1",
+		PayloadVersion: 2, Sequence: 2,
 		Signature:     []byte("sig2"),
 		EncryptedBody: []byte("body2"),
 		AuthorID:      user.UserID,
 		CreatedAt:     now.Add(time.Second),
 	}
-	if err := repo.Create(ctx, block2); err != nil {
+	if err := repo.Create(ctx, block2, nil); err != nil {
 		t.Fatalf("Create block2: %v", err)
 	}
 
@@ -409,16 +411,17 @@ func testLastBlockFollowsSaveOrder(t *testing.T, secondOffset time.Duration) {
 		}
 		// Block ids run backwards, so index order differs from save order.
 		block := &models.NoteBlock{
-			BlockID:       fmt.Sprintf("block-%d", 9-i),
-			CaseID:        c.CaseID,
-			ContentHash:   fmt.Sprintf("hash-%d", i),
-			PrevHash:      prev,
+			BlockID:        fmt.Sprintf("block-%d", 9-i),
+			CaseID:         c.CaseID,
+			ContentHash:    fmt.Sprintf("hash-%d", i),
+			PrevHash:       prev,
+			PayloadVersion: 2, Sequence: i + 1,
 			Signature:     []byte("sig"),
 			EncryptedBody: []byte("body"),
 			AuthorID:      user.UserID,
 			CreatedAt:     at,
 		}
-		if err := repo.Create(ctx, block); err != nil {
+		if err := repo.Create(ctx, block, nil); err != nil {
 			t.Fatalf("Create block %d: %v", i, err)
 		}
 		last, err := repo.GetLastBlock(ctx, c.CaseID)
@@ -463,16 +466,17 @@ func TestNoteBlockWithTags(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 
 	block := &models.NoteBlock{
-		BlockID:       "block-tag-1",
-		CaseID:        c.CaseID,
-		ContentHash:   "hash",
-		PrevHash:      "genesis",
+		BlockID:        "block-tag-1",
+		CaseID:         c.CaseID,
+		ContentHash:    "hash",
+		PrevHash:       "genesis",
+		PayloadVersion: 2, Sequence: 1,
 		Signature:     []byte("sig"),
 		EncryptedBody: []byte("body"),
 		AuthorID:      user.UserID,
 		CreatedAt:     now,
 	}
-	if err := blockRepo.Create(ctx, block); err != nil {
+	if err := blockRepo.Create(ctx, block, nil); err != nil {
 		t.Fatalf("Create block: %v", err)
 	}
 
@@ -533,12 +537,13 @@ func TestNoteBlockWithEvidence(t *testing.T) {
 		EvidenceItemID: &evID,
 		ContentHash:    "hash",
 		PrevHash:       "genesis",
-		Signature:      []byte("sig"),
-		EncryptedBody:  []byte("body"),
-		AuthorID:       user.UserID,
-		CreatedAt:      now,
+		PayloadVersion: 2, Sequence: 1,
+		Signature:     []byte("sig"),
+		EncryptedBody: []byte("body"),
+		AuthorID:      user.UserID,
+		CreatedAt:     now,
 	}
-	if err := blockRepo.Create(ctx, block); err != nil {
+	if err := blockRepo.Create(ctx, block, nil); err != nil {
 		t.Fatalf("Create block: %v", err)
 	}
 

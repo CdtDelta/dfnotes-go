@@ -38,8 +38,9 @@ func newIndicatorFixture(t *testing.T) (*DB, *IndicatorRepo) {
 		{"b4", "case-1", nil, 20},
 		{"c2b1", "case-2", nil, 10},
 	} {
-		mustExec(t, db, `INSERT INTO note_blocks (block_id, case_id, evidence_item_id, content_hash, prev_hash, signature, encrypted_body, author_id, created_at)
-			VALUES (?, ?, ?, 'h', 'p', x'00', x'00', 'user-1', ?)`, b.id, b.caseID, b.ev, ts(b.sec))
+		mustExec(t, db, `INSERT INTO note_blocks (block_id, case_id, evidence_item_id, content_hash, prev_hash, signature, encrypted_body, author_id, created_at, payload_version, sequence)
+			VALUES (?1, ?2, ?3, 'h', 'p', x'00', x'00', 'user-1', ?4, 2,
+			        (SELECT COALESCE(MAX(sequence), 0) + 1 FROM note_blocks WHERE case_id = ?2))`, b.id, b.caseID, b.ev, ts(b.sec))
 	}
 	return db, NewIndicatorRepo(db)
 }

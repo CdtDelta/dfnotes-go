@@ -10,6 +10,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -21,6 +22,7 @@ import (
 
 	"dfnotes-go/internal/exportcheck"
 	"dfnotes-go/internal/keyfile"
+	"dfnotes-go/internal/receipt"
 	"dfnotes-go/internal/version"
 )
 
@@ -36,13 +38,17 @@ const usage = `dfnotes-verify %s
 Checks a dfnotes-go case export against the examiner's public key file.
 
 Usage:
-  dfnotes-verify -key KEYFILE [-key KEYFILE ...] [-report FILE] EXPORT_FOLDER
+  dfnotes-verify -key KEYFILE [-key ...] [-receipt FILE ...] [-report FILE] EXPORT_FOLDER
   dfnotes-verify                (no arguments: asks with file pickers)
 
   EXPORT_FOLDER  the folder the export archive (.7z) was extracted into
   -key FILE      the examiner's public key file (dfnotes-public-key-....json),
                  received separately from the export. Without it nothing can
                  be verified. May be given more than once.
+  -receipt FILE  a chain receipt the examiner saved earlier and gave you
+                 separately (dfnotes-chain-receipt-....json). The note it names
+                 must still be in the export at the same position. May be
+                 given more than once.
   -report FILE   also save the report as a text file (not inside the export)
   -version       print the version and stop
 
@@ -66,6 +72,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(io.Discard)
 	var keys keyList
 	fs.Var(&keys, "key", "")
+	var receipts keyList
+	fs.Var(&receipts, "receipt", "")
 	reportPath := fs.String("report", "", "")
 	showVersion := fs.Bool("version", false, "")
 	if err := fs.Parse(args); err != nil {
@@ -83,7 +91,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, usage, version.AppVersion)
 		return exitUsage
 	}
-	rep, code, err := check(fs.Arg(0), keys, *reportPath)
+	rep, code, err := check(fs.Arg(0), keys, receipts, *reportPath)
 	if err != nil {
 		fmt.Fprintf(stderr, "dfnotes-verify: %s\n", err)
 		return exitUsage
@@ -93,17 +101,18 @@ func run(args []string, stdout, stderr io.Writer) int {
 }
 
 // check runs the verification and, when asked, saves the report.
-func check(exportDir string, keys []string, reportPath string) (*exportcheck.Report, int, error) {
+func check(exportDir string, keys, receipts []string, reportPath string) (*exportcheck.Report, int, error) {
 	if reportPath != "" {
 		if err := outsideExport(reportPath, exportDir); err != nil {
 			return nil, 0, err
 		}
 	}
 	rep, err := exportcheck.Check(exportcheck.Options{
-		ExportDir: exportDir,
-		KeyFiles:  keys,
-		Version:   "dfnotes-verify " + version.AppVersion,
-		Now:       time.Now(),
+		ExportDir:    exportDir,
+		KeyFiles:     keys,
+		ReceiptFiles: receipts,
+		Version:      "dfnotes-verify " + version.AppVersion,
+		Now:          time.Now(),
 	})
 	if err != nil {
 		return nil, 0, err
@@ -121,6 +130,28 @@ func check(exportDir string, keys []string, reportPath string) (*exportcheck.Rep
 		code = exitNotVerified
 	}
 	return rep, code, nil
+}
+
+// splitPicked sorts the files chosen in the file picker into key files and
+// chain receipts by the format each file names. A file that is neither is
+// passed on as a key file, so the report says why it could not be used.
+func splitPicked(paths []string) (keys, receipts []string) {
+	for _, p := range paths {
+		var probe struct {
+			Format string `json:"format"`
+		}
+		if f, err := os.Open(p); err == nil {
+			data, _ := io.ReadAll(io.LimitReader(f, receipt.MaxSize))
+			f.Close()
+			_ = json.Unmarshal(data, &probe)
+		}
+		if probe.Format == receipt.Format {
+			receipts = append(receipts, p)
+		} else {
+			keys = append(keys, p)
+		}
+	}
+	return keys, receipts
 }
 
 // outsideExport refuses a report path inside the export folder. The checker
@@ -169,7 +200,7 @@ func summary(rep *exportcheck.Report) string {
 		fmt.Fprintf(&b, "\n- %s\n", p)
 	}
 	if rep.Verdict == exportcheck.Verified {
-		b.WriteString("\nA pass has limits. The full report lists what it does not show, including that notes removed from the end are not detected.\n")
+		b.WriteString("\nA pass has limits. The full report lists what it does not show.\n")
 	}
 	return b.String()
 }
