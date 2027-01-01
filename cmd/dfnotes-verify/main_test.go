@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"dfnotes-go/internal/keyfile"
+	"dfnotes-go/internal/receipt"
 )
 
 // emptyExport writes the smallest valid export, one with no notes, and a key
@@ -76,5 +77,69 @@ func TestRunExitCodes(t *testing.T) {
 	entries, _ := os.ReadDir(dir)
 	if len(entries) != 1 {
 		t.Fatalf("the export folder was written to: %v", entries)
+	}
+}
+
+// A receipt given with -receipt is checked, and the file picker's mixed
+// selection is sorted into key files and receipts by what each file says it
+// is.
+func TestReceiptFlagAndPickedFiles(t *testing.T) {
+	const caseID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+	priv := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{1}, 32))
+	pub := priv.Public().(ed25519.PublicKey)
+	dir, key, otherKey := emptyExport(t)
+	chainPath := filepath.Join(dir, "chain_verification.json")
+	data, _ := os.ReadFile(chainPath)
+	if err := os.WriteFile(chainPath, bytes.Replace(data, []byte(`"case_id":"c"`), []byte(`"case_id":"`+caseID+`"`), 1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	writeReceipt := func(name, id string, count int, head string) string {
+		at := time.Date(2027, 1, 1, 9, 0, 0, 0, time.UTC)
+		sig, err := receipt.Sign(priv, id, count, head, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc, _ := receipt.New(pub, id, "IR-1", count, head, at, sig, "test").Marshal()
+		path := filepath.Join(t.TempDir(), name)
+		if err := os.WriteFile(path, doc, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	empty := writeReceipt("empty.json", caseID, 0, "genesis")
+	later := writeReceipt("later.json", caseID, 2, strings.Repeat("ab", 32))
+	foreign := writeReceipt("foreign.json", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", 0, "genesis")
+
+	cases := []struct {
+		name string
+		args []string
+		code int
+	}{
+		{"receipt for the empty case", []string{"-key", key, "-receipt", empty, dir}, exitVerified},
+		{"receipt that records notes the export lacks", []string{"-key", key, "-receipt", later, dir}, exitFailed},
+		{"one good and one unmet receipt", []string{"-key", key, "-receipt", empty, "-receipt", later, dir}, exitFailed},
+		{"receipt for another case", []string{"-key", key, "-receipt", foreign, dir}, exitFailed},
+		{"a key file given as a receipt", []string{"-key", key, "-receipt", key, dir}, exitFailed},
+		{"a missing receipt file", []string{"-key", key, "-receipt", filepath.Join(t.TempDir(), "none.json"), dir}, exitFailed},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			if code := run(c.args, &out, &errOut); code != c.code {
+				t.Fatalf("code %d, want %d:\n%s%s", code, c.code, out.String(), errOut.String())
+			}
+		})
+	}
+
+	notJSON := filepath.Join(t.TempDir(), "notes.txt")
+	os.WriteFile(notJSON, []byte("hello"), 0o600)
+	keys, receipts := splitPicked([]string{later, key, notJSON, otherKey, empty})
+	if strings.Join(receipts, "|") != later+"|"+empty {
+		t.Errorf("receipts = %v", receipts)
+	}
+	// Anything that is not a receipt is treated as a key file, so that a
+	// wrong file is reported by the key check and never silently dropped.
+	if strings.Join(keys, "|") != key+"|"+notJSON+"|"+otherKey {
+		t.Errorf("keys = %v", keys)
 	}
 }

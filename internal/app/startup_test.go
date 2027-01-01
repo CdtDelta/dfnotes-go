@@ -20,6 +20,10 @@ func TestStartupDatabaseMessage(t *testing.T) {
 		t.Errorf("in-use message shows the raw SQLite error:\n%s", inUse)
 	}
 
+	newer := startupDatabaseMessage("/cases/dfnotes.db", fmt.Errorf("migrate: %w (database is at schema 25)", database.ErrNewerDatabase))
+	if !strings.Contains(newer, "newer version of dfnotes-go") || !strings.Contains(newer, "restore a backup") || strings.Contains(newer, "schema 25") {
+		t.Errorf("newer-database message = %q", newer)
+	}
 	other := startupDatabaseMessage("/cases/dfnotes.db", errors.New("migrate: boom"))
 	if !strings.Contains(other, "migrate: boom") || !strings.Contains(other, "/cases/dfnotes.db") {
 		t.Errorf("other failures must show the path and the reason:\n%s", other)

@@ -145,9 +145,25 @@ const helpSections: HelpSection[] = [
                 </p>
                 <h3>Correcting a Committed Note</h3>
                 <p>
-                    A committed note cannot be edited. If it contains an error, commit a new note that names the
-                    note it corrects, by its time and what was wrong, and gives the correct information. Both
-                    notes stay in the signed chain. A linked amendment workflow is planned and is not available yet.
+                    A committed note cannot be edited. If it contains an error, click <strong>Amend</strong>{' '}
+                    under the note. A dialog opens with the note's text. Enter the reason for the change
+                    (required), correct the text, and click <strong>Commit Amendment</strong>.
+                </p>
+                <ul>
+                    <li>The amendment is a new signed note. Its signature covers which note it amends and your reason.</li>
+                    <li>The original note is not changed and stays visible. It shows "Amended by note N" with the time, and links to the amendment.</li>
+                    <li>The amendment shows "Amendment of note N" and the reason. When a note has been amended more than once, the newest is marked as the current version.</li>
+                    <li>An amendment cannot be undone or edited. To correct it, amend the original note again.</li>
+                    <li>An amendment stays under the same evidence item (or Master Notes) as the note it amends.</li>
+                    <li>Text typed in the Amend dialog is not kept as a draft. Closing the dialog or locking the app discards it.</li>
+                </ul>
+                <h3>Images in Notes</h3>
+                <p>
+                    Images you attach are part of what is signed: the note records the SHA-256 of each
+                    image it shows. A note cannot be committed while an image it names is missing. If a
+                    stored image later does not match, the note shows a notice in its place and Chain
+                    Verification reports the note. Notes committed before v0.15.0 did not sign their
+                    images.
                 </p>
                 <h3>Drafts</h3>
                 <p>
@@ -214,7 +230,7 @@ const helpSections: HelpSection[] = [
                     evidence item detail view.
                 </p>
                 <p>
-                    Custody entries are ordinary database records. They are not part of the signed hash chain,
+                    <strong>Chain of custody entries are not signed.</strong> They are ordinary database records. They are not part of the signed hash chain,
                     so a change made directly in the database file would not be detected. Record a custody
                     event that must be defensible in a committed note as well.
                 </p>
@@ -672,6 +688,19 @@ const helpSections: HelpSection[] = [
                     <strong>Dismiss</strong> to clear it. The last backup time and status are shown in
                     Settings and persist across application restarts.
                 </p>
+                <h3>Upgrading to a New Version</h3>
+                <p>
+                    Back up the database, install the new version and open the database as usual. You do
+                    not need to start fresh: a database from any earlier version is upgraded in place,
+                    and the app makes its own copy of the database before it changes it. Existing notes
+                    are not changed or re-signed and keep verifying as before.
+                </p>
+                <p>
+                    The upgrade to v0.15.0 is one way. Afterwards, earlier versions can still open and
+                    read the database but cannot add notes to it. To go back to an earlier version,
+                    restore the backup. The app refuses to open a database written by a newer version
+                    than itself.
+                </p>
             </div>
         ),
     },
@@ -709,6 +738,7 @@ const helpSections: HelpSection[] = [
                         the blocks that reference it.</li>
                     <li><code>audit_log.json</code> -- the case's audit log entries, oldest first</li>
                     <li><code>chain_verification.json</code> -- full hash chain data for independent verification</li>
+                    <li><code>chain_receipt.json</code> -- the signed chain receipt (how many notes the case holds and which is last). See Chain Verification &gt; Chain Receipt</li>
                 </ul>
                 <p>
                     JSON files carry a <code>format_version</code> field so tools reading them can tell
@@ -766,7 +796,18 @@ const helpSections: HelpSection[] = [
                     The Chain Verification tab (the last tab in the case tab bar) lets you verify the
                     integrity of every committed block in the case on demand. It decrypts each block,
                     recomputes its SHA-256 content hash, verifies the Ed25519 digital signature, and
-                    confirms that each block's chain link to its predecessor is intact.
+                    confirms that each block's chain link to its predecessor is intact. It also checks
+                    the images in each note, the amendment links, and the chain receipt.
+                </p>
+                <h3>What a Note's Signature Covers</h3>
+                <p>
+                    Notes committed by v0.15.0 and later are signed under <strong>payload version 2</strong>.
+                    The signature covers the case, the note's number, the commit time, the author, the
+                    evidence item, any amended note and the reason, the text, the images, and the whole
+                    previous record. Notes committed by earlier versions stay under payload version 1,
+                    which covers the text, the previous note's text, the commit time and the note id.
+                    Old notes are never re-signed. The <strong>Version</strong> column and the
+                    "signed: v1" or "signed: v2" label under each note show which applies.
                 </p>
                 <h3>Running Verification</h3>
                 <p>
@@ -788,9 +829,10 @@ const helpSections: HelpSection[] = [
                     <li><strong>Block ID</strong> -- truncated UUID of the block</li>
                     <li><strong>Source</strong> -- "Master Notes" or the evidence item tab it belongs to</li>
                     <li><strong>Committed</strong> -- commit timestamp in RFC3339 UTC</li>
+                    <li><strong>Version</strong> -- the signing payload version, v1 or v2</li>
                     <li><strong>Hash</strong> -- PASS if the recomputed SHA-256 matches the stored hash; FAIL otherwise; n/a if decryption failed</li>
                     <li><strong>Signature</strong> -- PASS if the Ed25519 signature over the canonical payload verifies; FAIL otherwise</li>
-                    <li><strong>Link</strong> -- n/a for the genesis block; OK if this block's previous-hash matches the preceding block's content hash; BROKEN otherwise</li>
+                    <li><strong>Link</strong> -- n/a for the genesis block; OK if this block links to the block before it and carries the right number; BROKEN otherwise</li>
                     <li><strong>Result</strong> -- Verified, TAMPERED (with reason), or CHAIN BREAK (with detail)</li>
                 </ul>
                 <p>
@@ -804,8 +846,10 @@ const helpSections: HelpSection[] = [
                     </li>
                     <li>
                         <strong>TAMPERED</strong> -- at least one per-block check failed. The reason will
-                        be one of: decryption failed (ciphertext altered), content hash mismatch, or
-                        signature invalid (one of the four signed fields was altered after commit).
+                        include: decryption failed (ciphertext altered), content hash mismatch, signature
+                        invalid (a signed field was altered after commit), an image that is missing or was
+                        altered or swapped, an amendment whose reason or target was altered, and a version 1
+                        note found after a version 2 note.
                     </li>
                     <li>
                         <strong>CHAIN BREAK</strong> -- the block's own checks passed but its link to the
@@ -816,6 +860,27 @@ const helpSections: HelpSection[] = [
                         VERIFICATION.md explains how to examine one.
                     </li>
                 </ul>
+                <h3>Chain Receipt</h3>
+                <p>
+                    Each time you commit a note the app also signs a <strong>chain receipt</strong>: a
+                    statement that the case held this many notes at this time and which note was last.
+                    The notes alone cannot show that the newest ones were removed, because a chain that
+                    ends earlier still verifies. The receipt is what catches that.
+                </p>
+                <ul>
+                    <li>The receipt is stored in the database, checked on every verification run, and written into every case export. This is automatic.</li>
+                    <li>The line under the banner shows the result: it matches, there is none yet, or it FAILED with the reason. A failed receipt turns the banner red even when every note verifies.</li>
+                    <li><strong>Save Chain Receipt</strong> saves a copy as a small file. Keep it outside the database: with the case file, in your evidence system, or send it to the other party. It holds nothing secret.</li>
+                    <li><strong>Check Against Receipt</strong> compares the case with a receipt file saved earlier and says whether every note that existed then is still in place.</li>
+                </ul>
+                <p>
+                    Limits: the receipt is signed with the same key as your notes. It protects against
+                    someone who does not have your login. Someone who can sign in as you could remove
+                    notes and write a new receipt; only a copy saved outside the database, before that,
+                    shows it. Notes added and removed between two saved receipts are not caught. A case
+                    whose notes were all committed before v0.15.0 gets its first receipt with the next
+                    note you commit.
+                </p>
                 <h3>Letting Someone Else Check an Export</h3>
                 <p>
                     Someone you give a case export to can check it without dfnotes-go. They need three
@@ -836,7 +901,12 @@ const helpSections: HelpSection[] = [
                     <li>
                         The recipient extracts the export, starts <code>dfnotes-verify</code>, and picks
                         the export folder and the key file. <code>HOW_TO_VERIFY.txt</code> inside the
-                        export walks them through it.
+                        export walks them through it. They need dfnotes-verify v0.15.0 or later; an
+                        older checker refuses exports in the newer format.
+                    </li>
+                    <li>
+                        Optional: give them a chain receipt you saved earlier, also separately. With it
+                        the checker can show that no note that existed then has been removed.
                     </li>
                 </ol>
                 <p>
@@ -846,17 +916,17 @@ const helpSections: HelpSection[] = [
                 </p>
                 <p>The checker gives one of three results:</p>
                 <ul>
-                    <li><strong>VERIFIED</strong> -- every note was signed with the key in the key file, is unchanged, and the chain is unbroken.</li>
+                    <li><strong>VERIFIED</strong> -- every note was signed with the key in the key file, its text and images are unchanged, the chain is unbroken, and the chain receipt matches.</li>
                     <li><strong>FAILED</strong> -- at least one note or the export as a whole did not check out. The report names the notes and the reasons.</li>
                     <li><strong>NOT VERIFIED</strong> -- no key file was given, so only the export's agreement with itself was checked.</li>
                 </ul>
                 <p>
-                    A passing result has limits, and the checker lists them every time. Notes removed
-                    from the <strong>end</strong> of a case are not detected: the notes that remain still
-                    verify. So tell the recipient how many notes the case has and the time of the last
-                    one. The evidence item a note is filed under, images, and the other files in the
-                    export (audit log, tasks, timeline, case facts, indicators) are not covered by the
-                    signatures.
+                    A passing result has limits, and the checker lists the ones that apply every time.
+                    The receipt inside an export shows the export was not shortened after it was written;
+                    it does not show what happened before that, which is what a separately saved receipt
+                    is for. For notes signed before v0.15.0, the evidence item a note is filed under and
+                    its images are not covered. Chain of custody entries and the other files in the
+                    export (audit log, tasks, timeline, case facts, indicators) are not signed.
                 </p>
                 <p>
                     Your key fingerprint is also printed in the PDF report's Chain Verification section
@@ -893,7 +963,9 @@ const helpSections: HelpSection[] = [
                 </p>
                 <h3>Tamper-Evident</h3>
                 <p>
-                    The tamper-evident chain covers committed note blocks only. Chain of custody entries,
+                    The tamper-evident chain covers committed note blocks only: their text, time, number,
+                    author, evidence item, images and amendment links (for notes committed before v0.15.0:
+                    text, time, id and order). <strong>Chain of custody entries are not signed.</strong> Chain of custody entries,
                     evidence item details (including the acquisition hash), timeline entries, case facts,
                     tasks, indicators and the audit log are ordinary database records. They are not hashed,
                     signed or chained, and a change made directly in the database file would not be detected.

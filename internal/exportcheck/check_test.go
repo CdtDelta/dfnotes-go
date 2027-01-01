@@ -864,3 +864,20 @@ func FuzzStrictJSON(f *testing.F) {
 		_ = clean(string(data), 200)
 	})
 }
+
+// More leftovers than the report lists are counted, so a reader can tell the
+// list is not the whole of it.
+func TestIgnoredListSaysHowManyWereLeftOut(t *testing.T) {
+	fx := newFixture(t)
+	for i := 0; i < maxProblemsShown+7; i++ {
+		fx.put(fmt.Sprintf("master_notes/._leftover_%03d", i), []byte("x"))
+	}
+	rep := fx.own()
+	wantVerdict(t, rep, Verified)
+	if len(rep.Ignored) != maxProblemsShown || rep.IgnoredMore != 7 {
+		t.Fatalf("listed %d, left out %d", len(rep.Ignored), rep.IgnoredMore)
+	}
+	if !strings.Contains(rep.Text(), "7 more not listed") {
+		t.Errorf("report does not say how many were left out:\n%s", rep.Text())
+	}
+}

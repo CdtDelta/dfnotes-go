@@ -105,6 +105,7 @@ type blockRecord struct {
 // version 2 fields and the receipt outcome (v0.15.0). It was 2 when it gained
 // format_version, examiner_key_fingerprint_sha256 and payload_version
 // (v0.14.8). Files written before that carry no version and are read as 1.
+// Version 3 (v0.15.0) adds the payload version 2 fields and the receipt result.
 const chainVerificationFormatVersion = 3
 
 type chainVerification struct {
@@ -430,7 +431,13 @@ func WriteTree(
 	}
 
 	// --- HOW_TO_VERIFY.txt ---
-	howTo := buildHowToVerify(cleanLine(caseData.CaseNumber), cv.ExportedAt, req.ExaminerPubKey, len(cv.Blocks))
+	v1Notes := 0
+	for _, b := range cv.Blocks {
+		if b.PayloadVersion < 2 {
+			v1Notes++
+		}
+	}
+	howTo := buildHowToVerify(cleanLine(caseData.CaseNumber), cv.ExportedAt, req.ExaminerPubKey, len(cv.Blocks), v1Notes, req.Receipt != nil)
 	if err := os.WriteFile(filepath.Join(tmpDir, howToVerifyName), []byte(howTo), 0o600); err != nil {
 		return fmt.Errorf("write %s: %w", howToVerifyName, err)
 	}
@@ -641,6 +648,8 @@ tasks.json          - All investigation tasks with status and linked block refer
 case_facts.json     - All case facts (format_version 2; source_ioc_id refers to an indicator).
 audit_log.json      - This case's audit log entries, oldest first. Not signed.
 chain_verification.json - Full hash chain data for independent verification.
+chain_receipt.json  - Signed statement of how many notes the case holds and which
+                      is last. Absent when every note predates dfnotes-go 0.15.0.
 HOW_TO_VERIFY.txt   - How to check this export, for the person who receives it.
 
 The dfnotes-go database is not included. It holds every case in the
@@ -654,7 +663,9 @@ HOW_TO_VERIFY.txt, next to this file, explains how someone who was given this
 export checks it: with the examiner's public key file and the dfnotes-verify
 program, both obtained separately from this archive. chain_verification.json
 holds the signed fields for every note, and each markdown block file starts
-with a header giving its block id, content hash and previous block hash.
+with a header giving its block id, content hash and previous block hash. An
+amendment's header also names the note it amends and the reason.
+Chain of custody entries in evidence metadata are not signed.
 `,
 		caseData.CaseNumber,
 		time.Now().UTC().Format(time.RFC3339),

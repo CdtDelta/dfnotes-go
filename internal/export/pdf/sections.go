@@ -301,15 +301,49 @@ func renderBlockHeader(p *fpdf.Fpdf, block services.NoteBlockResponse, rawBlockM
 	p.Cell(bodyWidth-labelW, lineHeight, verifyLabel)
 	p.Ln(-1)
 
-	// Amendment info
-	if raw, ok := rawBlockMap[block.BlockID]; ok && raw.AmendsBlockID != nil {
+	// Signing format, so a reader can tell which fields the signature covers.
+	if block.PayloadVersion > 0 {
+		p.SetFont("DejaVu", "", fontSizeSm)
+		p.SetTextColor(30, 30, 30)
+		p.SetX(marginLeft)
+		p.Cell(labelW, lineHeight, "Signed as:")
+		p.Cell(bodyWidth-labelW, lineHeight, fmt.Sprintf("note %d, payload version %d", block.Sequence, block.PayloadVersion))
+		p.Ln(-1)
+	}
+
+	// Amendment info: both directions, so neither the original nor the
+	// amendment can be read in the report without seeing the other exists.
+	if block.AmendsBlockID != "" {
 		p.SetFont("DejaVu", "", fontSizeSm)
 		p.SetTextColor(30, 30, 30)
 		p.SetX(marginLeft)
 		p.Cell(labelW, lineHeight, "AMENDMENT:")
+		target := "Amends block " + block.AmendsBlockID
+		if block.AmendsSequence > 0 {
+			target = fmt.Sprintf("Amends note %d (block %s)", block.AmendsSequence, block.AmendsBlockID)
+		}
+		p.MultiCell(bodyWidth-labelW, lineHeight, target, "", "L", false)
+		if block.AmendReason != "" {
+			p.SetX(marginLeft)
+			p.Cell(labelW, lineHeight, "Reason:")
+			p.MultiCell(bodyWidth-labelW, lineHeight, block.AmendReason, "", "L", false)
+		}
+	} else if raw, ok := rawBlockMap[block.BlockID]; ok && raw.AmendsBlockID != nil {
 		p.SetFont("DejaVu", "", fontSizeSm)
+		p.SetTextColor(30, 30, 30)
+		p.SetX(marginLeft)
+		p.Cell(labelW, lineHeight, "AMENDMENT:")
 		p.Cell(bodyWidth-labelW, lineHeight, "Amends block: "+*raw.AmendsBlockID)
 		p.Ln(-1)
+	}
+	if block.AmendedByBlockID != "" {
+		p.SetFont("DejaVu", "", fontSizeSm)
+		p.SetTextColor(150, 90, 0)
+		p.SetX(marginLeft)
+		p.Cell(labelW, lineHeight, "AMENDED:")
+		p.MultiCell(bodyWidth-labelW, lineHeight, fmt.Sprintf(
+			"Amended by note %d on %s. This is the original text, kept unchanged.",
+			block.AmendedBySequence, block.AmendedAt), "", "L", false)
 	}
 
 	p.SetFont("DejaVu", "", fontSizeBody)
@@ -778,6 +812,20 @@ func BuildTaskListSection(p *fpdf.Fpdf, tasks []models.Task, evidenceItems []ser
 	return link, startPage
 }
 
+// receiptLine is the chain receipt sentence for the report and whether it
+// reports a failure. "" when no receipt was looked at.
+func receiptLine(result verify.Result) (string, bool) {
+	switch result.ReceiptStatus {
+	case verify.ReceiptOK:
+		return "Chain receipt: " + result.ReceiptDetail, false
+	case verify.ReceiptFailed:
+		return "Chain receipt: FAILED. " + result.ReceiptDetail, true
+	case verify.ReceiptNone:
+		return "Chain receipt: none. " + result.ReceiptDetail, false
+	}
+	return "", false
+}
+
 // BuildChainVerificationSection renders the Chain Verification section.
 func BuildChainVerificationSection(p *fpdf.Fpdf, result verify.Result, keyFingerprint string) (int, int) {
 	p.AddPage()
@@ -785,7 +833,7 @@ func BuildChainVerificationSection(p *fpdf.Fpdf, result verify.Result, keyFinger
 	link := sectionHeading(p, "Chain Verification", 0)
 
 	// Explanatory paragraph
-	const chainExplanation = "Each committed block is decrypted and its content re-hashed and compared to the recorded hash. Its Ed25519 signature is verified over the canonical payload (content hash, previous-block hash, commit time, block id). Each block's link to the preceding block is also confirmed. A failed check means the stored record no longer matches what was committed and the block should be treated as suspect."
+	const chainExplanation = "Each committed note is decrypted and its content re-hashed and compared to the recorded hash. Its Ed25519 signature is verified over the signed payload. For payload version 1 that is the content hash, the previous note's content hash, the commit time and the block id. For payload version 2 it also covers the case, the note's number, the author, the evidence item, any amended note and reason, the images in the note, and the hash of the whole previous record. Each note's link to the one before it is also confirmed, and the chain is compared with the signed chain receipt, which records how many notes the case held when the last note was committed. A failed check means the stored record no longer matches what was committed."
 	p.SetFont("DejaVu", "", fontSizeBody)
 	p.SetTextColor(60, 60, 60)
 	p.SetX(marginLeft)
@@ -799,12 +847,25 @@ func BuildChainVerificationSection(p *fpdf.Fpdf, result verify.Result, keyFinger
 		p.Cell(0, lineHeight+2, fmt.Sprintf("Chain intact: YES. %d block(s) verified.", result.TotalBlocks))
 	} else {
 		p.SetTextColor(220, 60, 60)
-		p.Cell(0, lineHeight+2, fmt.Sprintf(
+		summary := fmt.Sprintf(
 			"Chain intact: NO. %d of %d block(s) failed verification. First failure: block %d.",
-			result.FailedBlocks, result.TotalBlocks, result.FirstFailureSeq,
-		))
+			result.FailedBlocks, result.TotalBlocks, result.FirstFailureSeq)
+		if result.FailedBlocks == 0 {
+			summary = fmt.Sprintf("Chain intact: NO. All %d block(s) verify, but the chain receipt does not match.", result.TotalBlocks)
+		}
+		p.Cell(0, lineHeight+2, summary)
 	}
 	p.Ln(-1)
+	p.SetFont("DejaVu", "", fontSizeBody)
+	if line, bad := receiptLine(result); line != "" {
+		if bad {
+			p.SetTextColor(220, 60, 60)
+		} else {
+			p.SetTextColor(30, 30, 30)
+		}
+		p.SetX(marginLeft)
+		p.MultiCell(bodyWidth, lineHeight, line, "", "L", false)
+	}
 	p.Ln(4)
 	p.SetFont("DejaVu", "", fontSizeBody)
 	p.SetTextColor(30, 30, 30)
@@ -825,7 +886,7 @@ func BuildChainVerificationSection(p *fpdf.Fpdf, result verify.Result, keyFinger
 
 	// Table: Block # | Block ID | Committed At | Hash | Sig | Link | Verdict
 	// Column widths total 180mm (bodyWidth).
-	colWidths := []float64{12, 42, 36, 14, 12, 16, 48}
+	colWidths := []float64{12, 38, 36, 10, 14, 12, 16, 42}
 	red := CellStyle{220, 60, 60}
 	tableRows := make([][]string, len(result.Blocks))
 	styles := make(map[string]CellStyle)
@@ -837,14 +898,14 @@ func BuildChainVerificationSection(p *fpdf.Fpdf, result verify.Result, keyFinger
 				hashToken = "PASS"
 			} else {
 				hashToken = "FAIL"
-				styles[cellKey(i, 3)] = red
+				styles[cellKey(i, 4)] = red
 			}
 		}
 
 		sigToken := "PASS"
 		if !br.SignatureValid {
 			sigToken = "FAIL"
-			styles[cellKey(i, 4)] = red
+			styles[cellKey(i, 5)] = red
 		}
 
 		linkToken := "n/a"
@@ -853,7 +914,7 @@ func BuildChainVerificationSection(p *fpdf.Fpdf, result verify.Result, keyFinger
 				linkToken = "OK"
 			} else {
 				linkToken = "BROKEN"
-				styles[cellKey(i, 5)] = red
+				styles[cellKey(i, 6)] = red
 			}
 		}
 
@@ -861,10 +922,10 @@ func BuildChainVerificationSection(p *fpdf.Fpdf, result verify.Result, keyFinger
 		switch br.Verdict {
 		case verify.VerdictTampered:
 			verdictToken = "TAMPERED"
-			styles[cellKey(i, 6)] = red
+			styles[cellKey(i, 7)] = red
 		case verify.VerdictChainBreak:
 			verdictToken = "CHAIN BREAK"
-			styles[cellKey(i, 6)] = red
+			styles[cellKey(i, 7)] = red
 		}
 
 		blockIDDisplay := br.BlockID
@@ -876,6 +937,7 @@ func BuildChainVerificationSection(p *fpdf.Fpdf, result verify.Result, keyFinger
 			fmt.Sprintf("%d", br.Sequence),
 			blockIDDisplay,
 			br.CommittedAt,
+			fmt.Sprintf("v%d", br.PayloadVersion),
 			hashToken,
 			sigToken,
 			linkToken,
@@ -884,7 +946,7 @@ func BuildChainVerificationSection(p *fpdf.Fpdf, result verify.Result, keyFinger
 	}
 
 	DrawTableMonospace(p,
-		[]string{"Block #", "Block ID", "Committed At", "Hash", "Sig", "Link", "Verdict"},
+		[]string{"Block #", "Block ID", "Committed At", "Ver", "Hash", "Sig", "Link", "Verdict"},
 		colWidths,
 		tableRows,
 		styles,
@@ -893,7 +955,11 @@ func BuildChainVerificationSection(p *fpdf.Fpdf, result verify.Result, keyFinger
 	// Findings list
 	p.Ln(2)
 	p.SetFont("DejaVu", "", fontSizeBody)
-	if result.FailedBlocks > 0 {
+	if result.FailedBlocks == 0 && result.ReceiptStatus == verify.ReceiptFailed {
+		p.SetTextColor(220, 60, 60)
+		p.SetX(marginLeft)
+		p.MultiCell(bodyWidth, lineHeight, "Finding: the chain receipt does not match the notes above. "+result.ReceiptDetail, "", "L", false)
+	} else if result.FailedBlocks > 0 {
 		p.SetTextColor(30, 30, 30)
 		p.SetX(marginLeft)
 		p.Cell(0, lineHeight, "Findings:")
