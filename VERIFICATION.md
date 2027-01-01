@@ -123,9 +123,11 @@ picked out.
 
 Recording a mismatch is possible when the receipt is the only thing that disagrees:
 notes gone from the end, or the receipt itself removed or altered. When a note is
-missing from inside the case, or the last note is damaged, the chain itself is broken.
-The app then refuses both the commit and the mismatch record, and says so. The only
-way to continue that case is to restore a backup taken before the damage.
+missing from inside the case, or the last note is damaged so that it cannot be read, the
+chain cannot be continued. The app then refuses both the commit and the mismatch
+record, and says so. The only way to continue that case is to restore a backup taken
+before the damage. A last note that was altered but is still readable is a different
+case: it shows as TAMPERED, a record can be added after it, and the chain stays failed.
 
 The notes alone cannot show that the newest ones were removed: a chain that simply
 ends earlier still verifies. The receipt closes that, within limits set out under

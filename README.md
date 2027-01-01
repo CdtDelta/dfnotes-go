@@ -1,6 +1,6 @@
 # dfnotes-go
 
-**Version 0.15.0**
+**Version 0.15.1**
 
 A cross-platform desktop application for recording and managing case notes during digital forensic investigations. Built with Go (Wails v2) and React, dfnotes-go provides a structured, tamper-evident note-taking system with a verifiable chain of custody for all entries.
 
@@ -251,10 +251,10 @@ A backup is a copy of the database, so the same split applies to it. Anyone who 
 
 ### Runtime
 - Linux (amd64), Windows (amd64), or macOS (arm64)
-- For export: the `7z` command-line tool must be installed
-  - Linux: `sudo apt install p7zip-full`
-  - Windows: [7-Zip](https://www.7-zip.org/)
-  - macOS: `brew install p7zip`
+- For export: the 7-Zip command-line program (`7z` or `7zz`) must be installed. The app looks in the usual install folders, then on PATH
+  - Linux: `sudo apt install p7zip-full` (or `7zip` on newer releases)
+  - Windows: [7-Zip](https://www.7-zip.org/), installed to the default folder `C:\Program Files\7-Zip`. For another folder, add it to PATH
+  - macOS: `brew install sevenzip` or `brew install p7zip`
 
 > **Note for Linux users:** The Ubuntu Archive Manager (file-roller) and similar GUI archive tools do not support AES-256 encrypted 7z archives. Use the 7z command line to open exports:
 > ```
@@ -296,7 +296,7 @@ build/bin/dfnotes-go
 - **IOC detection in code spans:** IOC patterns match content inside inline code spans (backtick-wrapped text). A hash or CVE inside a code span will be detected and highlighted.
 - **Unix file paths** are detected by the backend and appear in the IOC Summary tab but are not highlighted in the committed block view (too many false positives in rendered markdown).
 - **Manual IOC selection across formatting boundaries:** If a text selection spans a markdown formatting boundary (e.g. a bold tag splitting a filename), the stored value is correct but the highlight pipeline may not match it in the rendered HTML. The IOC will still appear correctly in IOC Summary.
-- **Export requires 7z:** The export feature shells out to the system `7z` binary. If it is not installed, the export will fail with a clear error message. See Requirements above.
+- **Export requires 7z:** The export feature runs the system's 7-Zip command-line program. If it is not installed, the export fails with a message saying what to install. See Requirements above.
 - **Archive manager compatibility:** AES-256 encrypted 7z archives must be opened with the 7z CLI or 7-Zip. Most GUI archive managers including Ubuntu's file-roller do not support them.
 - **Document Now focus:** The documentation reminder modal's Document Now button focuses the first textarea in the DOM (80ms delay) rather than targeting the editor via a named ref. Works correctly in practice since the notes editor is the only textarea present when the modal fires.
 - **PDF bold text:** The PDF export renders bold text in regular weight. DejaVu Sans Bold is not yet embedded; bold style falls back to regular weight throughout the PDF.
@@ -307,6 +307,19 @@ build/bin/dfnotes-go
 ---
 
 ## Changelog
+
+### v0.15.1 (2027-01-01)
+
+**Case export finds 7-Zip**
+- Case export failed on Windows with "7z binary not found" even with 7-Zip installed, because the 7-Zip installer does not add its folder to PATH and the app only looked there. The app now looks in the usual install folders first (Windows: `C:\Program Files\7-Zip`; macOS: Homebrew and MacPorts, which an app opened from Finder does not have on its PATH; Linux: `/usr/bin`, `/usr/local/bin`), then on PATH. It also accepts `7zz`, the name 7-Zip's own Linux and macOS builds use
+- When 7-Zip is missing, the message says what to install on the system the app is running on
+- On Windows no console window opens while the archive is written
+
+**Program details**
+- The Windows program file now carries real version details (product, version, company, copyright) instead of placeholders, and the macOS app bundle the real version
+
+**Documentation**
+- Help and VERIFICATION.md said a mismatch record is refused whenever the last note is damaged. It is refused when the last note cannot be read at all; a last note that was altered but is still readable shows as TAMPERED, and a record can be added after it
 
 ### v0.15.0 (2027-01-01)
 

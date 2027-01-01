@@ -10,7 +10,7 @@ import (
 	"syscall"
 )
 
-// run7z runs "7z a" in dir with the archive password supplied on standard
+// run7z runs program, the 7-Zip found by find7z, as "7z a" in dir with the archive password supplied on standard
 // input. The password must not go on the command line: any local user can
 // read another process's arguments (ps, /proc/<pid>/cmdline) while it runs.
 //
@@ -21,12 +21,12 @@ import (
 // satisfies either version, and the child gets its own session with no
 // controlling terminal, which makes getpass() fall back to standard input
 // even when the app was started from a terminal.
-func run7z(dir, password string, args ...string) (string, error) {
+func run7z(program, dir, password string, args ...string) (string, error) {
 	if strings.ContainsAny(password, "\r\n") {
 		return "", errors.New("archive password must not contain line breaks")
 	}
 
-	cmd := exec.Command("7z", append([]string{"a", "-p"}, args...)...)
+	cmd := exec.Command(program, append([]string{"a", "-p"}, args...)...)
 	cmd.Dir = dir
 	cmd.Stdin = strings.NewReader(password + "\n" + password + "\n")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}

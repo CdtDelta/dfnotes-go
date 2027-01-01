@@ -775,7 +775,15 @@ const helpSections: HelpSection[] = [
                     Use the 7z command line tool to open exports. GUI archive managers including
                     Ubuntu's Archive Manager do not reliably support AES-256 encrypted 7z archives.
                 </p>
-                <p>Install on Linux: <code>sudo apt install p7zip-full</code></p>
+                <p>
+                    Export needs the 7-Zip command line program on this computer. The app looks in the
+                    usual install folders, then on PATH.
+                </p>
+                <ul>
+                    <li>Linux: <code>sudo apt install p7zip-full</code> (or <code>7zip</code> on newer releases)</li>
+                    <li>Windows: install 7-Zip from 7-zip.org to its default folder, C:\Program Files\7-Zip. For another folder, add it to PATH.</li>
+                    <li>macOS: <code>brew install sevenzip</code> or <code>brew install p7zip</code></li>
+                </ul>
                 <p>Extract command:</p>
                 <p><code>7z x -p[password] archive.7z -o./output_dir/</code></p>
                 <h3>PDF Export</h3>
@@ -909,7 +917,7 @@ const helpSections: HelpSection[] = [
                 <p>
                     Recording is only possible when the receipt is what disagrees: notes gone from the
                     end, or the receipt removed or altered. If a note is missing from inside the case, or
-                    the last note is damaged, the chain itself is broken. The app then refuses both the
+                    the last note is damaged so that it cannot be read, the chain cannot be continued. The app then refuses both the
                     note and the mismatch record. The only way to continue that case is to restore a
                     backup taken before the damage.
                 </p>

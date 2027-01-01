@@ -128,6 +128,16 @@ func TestBuildAuditLogExport(t *testing.T) {
 	}
 }
 
+// sevenZip returns the program the export would use, or skips the test.
+func sevenZip(t *testing.T) string {
+	t.Helper()
+	p, err := find7z()
+	if err != nil {
+		t.Skip("7z not installed")
+	}
+	return p
+}
+
 func require7z(t *testing.T) {
 	t.Helper()
 	if _, err := exec.LookPath("7z"); err != nil {
@@ -301,7 +311,7 @@ func TestExportCaseReplacesExistingArchive(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(stale, "old_case_secret.txt"), []byte("old"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := run7z(stale, "pw-one", "-t7z", archive, "."); err != nil {
+	if out, err := run7z(sevenZip(t), stale, "pw-one", "-t7z", archive, "."); err != nil {
 		t.Fatalf("create stale archive: %v %s", err, out)
 	}
 
@@ -318,7 +328,7 @@ func TestExportCaseReplacesExistingArchive(t *testing.T) {
 }
 
 func TestRun7zRejectsLineBreakInPassword(t *testing.T) {
-	if _, err := run7z(t.TempDir(), "two\nlines", "-t7z", "x.7z", "."); err == nil {
+	if _, err := run7z("7z", t.TempDir(), "two\nlines", "-t7z", "x.7z", "."); err == nil {
 		t.Fatal("a password with a line break must be rejected")
 	}
 }
@@ -360,6 +370,8 @@ func TestCreate7zFailureKeepsExistingArchive(t *testing.T) {
 	}
 
 	t.Run("7z not installed", func(t *testing.T) {
+		locate7z = func() (string, error) { return find7zOn("linux", func(string) bool { return false }, exec.LookPath) }
+		t.Cleanup(func() { locate7z = find7z })
 		t.Setenv("PATH", t.TempDir())
 		check(t)
 	})
@@ -372,7 +384,8 @@ func TestCreate7zFailureKeepsExistingArchive(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(bin, "7z"), []byte(script), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		t.Setenv("PATH", bin)
+		locate7z = func() (string, error) { return filepath.Join(bin, "7z"), nil }
+		t.Cleanup(func() { locate7z = find7z })
 		check(t)
 	})
 }
