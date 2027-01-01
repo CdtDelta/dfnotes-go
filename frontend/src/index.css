@@ -8,7 +8,7 @@
   --bg-tertiary: #e2e8f0;
   --text-primary: #1e293b;
   --text-secondary: #475569;
-  --text-muted: #94a3b8;
+  --text-muted: #64748b;
   --text-error: #b91c1c;
   --border-color: #cbd5e1;
   --border-primary: #cbd5e1;
@@ -257,3 +257,67 @@
     font-size: 0.8rem;
     font-weight: 600;
 }
+
+/* Light themes: readable versions of the fixed status colors.
+   Components use Tailwind colors chosen for dark backgrounds (pale text such
+   as text-green-400, dark tints such as bg-red-900/50). Under a light theme
+   ThemeContext sets data-scheme="light" on <html>, and these rules swap each
+   of them for a dark text color or a pale tint of the same hue. Dark themes
+   are not affected. Pale text on a solid badge (text-*-100) is left alone.
+   src/utils/lightScheme.test.ts fails when a
+   component uses such a class that has no rule here. Hover rules come last
+   so they win over the base rules. */
+[data-scheme="light"] { --color-success: #166534; }
+[data-scheme="light"] .bg-amber-800 { background-color: #fef3c7; }
+[data-scheme="light"] .bg-amber-900 { background-color: #fef3c7; }
+[data-scheme="light"] .bg-amber-900\/30 { background-color: #fef3c7; }
+[data-scheme="light"] .bg-amber-900\/40 { background-color: #fef3c7; }
+[data-scheme="light"] .bg-blue-900 { background-color: #dbeafe; }
+[data-scheme="light"] .bg-blue-900\/20 { background-color: #dbeafe; }
+[data-scheme="light"] .bg-blue-900\/50 { background-color: #dbeafe; }
+[data-scheme="light"] .bg-cyan-900 { background-color: #cffafe; }
+[data-scheme="light"] .bg-cyan-900\/50 { background-color: #cffafe; }
+[data-scheme="light"] .bg-green-900\/30 { background-color: #dcfce7; }
+[data-scheme="light"] .bg-green-900\/40 { background-color: #dcfce7; }
+[data-scheme="light"] .bg-green-900\/50 { background-color: #dcfce7; }
+[data-scheme="light"] .bg-purple-900 { background-color: #f3e8ff; }
+[data-scheme="light"] .bg-purple-900\/50 { background-color: #f3e8ff; }
+[data-scheme="light"] .bg-red-800\/60 { background-color: #b91c1c; }
+[data-scheme="light"] .bg-red-900 { background-color: #fee2e2; }
+[data-scheme="light"] .bg-red-900\/10 { background-color: #fee2e2; }
+[data-scheme="light"] .bg-red-900\/20 { background-color: #fee2e2; }
+[data-scheme="light"] .bg-red-900\/30 { background-color: #fee2e2; }
+[data-scheme="light"] .bg-red-900\/50 { background-color: #fee2e2; }
+[data-scheme="light"] .bg-red-900\/90 { background-color: #fee2e2; }
+[data-scheme="light"] .bg-teal-900 { background-color: #ccfbf1; }
+[data-scheme="light"] .bg-violet-900 { background-color: #ede9fe; }
+[data-scheme="light"] .bg-yellow-900 { background-color: #fef9c3; }
+[data-scheme="light"] .bg-yellow-900\/20 { background-color: #fef9c3; }
+[data-scheme="light"] .bg-yellow-900\/50 { background-color: #fef9c3; }
+[data-scheme="light"] .text-amber-200 { color: #92400e; }
+[data-scheme="light"] .text-amber-200\/80 { color: #92400e; }
+[data-scheme="light"] .text-amber-300 { color: #92400e; }
+[data-scheme="light"] .text-amber-400 { color: #92400e; }
+[data-scheme="light"] .text-amber-500 { color: #92400e; }
+[data-scheme="light"] .text-blue-300 { color: #1d4ed8; }
+[data-scheme="light"] .text-blue-400 { color: #1d4ed8; }
+[data-scheme="light"] .text-cyan-300 { color: #155e75; }
+[data-scheme="light"] .text-green-300 { color: #166534; }
+[data-scheme="light"] .text-green-400 { color: #166534; }
+[data-scheme="light"] .text-purple-300 { color: #6b21a8; }
+[data-scheme="light"] .text-red-200 { color: #b91c1c; }
+[data-scheme="light"] .text-red-300 { color: #b91c1c; }
+[data-scheme="light"] .text-red-400 { color: #b91c1c; }
+[data-scheme="light"] .text-teal-300 { color: #115e59; }
+[data-scheme="light"] .text-violet-300 { color: #5b21b6; }
+[data-scheme="light"] .text-yellow-200 { color: #854d0e; }
+[data-scheme="light"] .text-yellow-300 { color: #854d0e; }
+[data-scheme="light"] .text-yellow-400 { color: #854d0e; }
+[data-scheme="light"] .ring-white\/20 { --tw-ring-color: rgba(15,23,42,0.3); }
+[data-scheme="light"] .hover\:text-amber-400:hover { color: #92400e; }
+[data-scheme="light"] .hover\:text-blue-300:hover { color: #1d4ed8; }
+[data-scheme="light"] .hover\:text-blue-400:hover { color: #1d4ed8; }
+[data-scheme="light"] .hover\:text-green-400:hover { color: #166534; }
+[data-scheme="light"] .hover\:text-red-400:hover { color: #b91c1c; }
+[data-scheme="light"] .hover\:text-red-100:hover { color: #7f1d1d; }
+[data-scheme="light"] .hover\:text-white:hover { color: var(--text-primary); }

@@ -101,7 +101,7 @@ export default function ManualIOCModal({ value, blockId, caseId, onClose, onSave
                 </select>
             </div>
             <div>
-                <label htmlFor="manual-ioc-value" className={MODAL_LABEL}>Value (stored raw, defanged on display) *</label>
+                <label htmlFor="manual-ioc-value" className={MODAL_LABEL}>Value (stored raw; network and file values are defanged on display) *</label>
                 <input
                     id="manual-ioc-value"
                     ref={inputRef}

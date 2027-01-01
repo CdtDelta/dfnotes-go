@@ -22,7 +22,10 @@ function applyTheme(key: string) {
     Object.entries(theme.vars).forEach(([prop, value]) => {
         root.style.setProperty(prop, value as string);
     });
-    root.style.setProperty('--color-scheme', lightThemes.has(theme.key) ? 'light' : 'dark');
+    const scheme = lightThemes.has(theme.key) ? 'light' : 'dark';
+    root.style.setProperty('--color-scheme', scheme);
+    // index.css keys its light-theme status colors on this attribute.
+    root.dataset.scheme = scheme;
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {

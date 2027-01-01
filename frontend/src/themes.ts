@@ -109,7 +109,7 @@ export const THEMES: Theme[] = [
             '--bg-tertiary': '#e2e8f0',
             '--text-primary': '#1e293b',
             '--text-secondary': '#475569',
-            '--text-muted': '#94a3b8',
+            '--text-muted': '#64748b',
             '--text-error': '#b91c1c',
             '--border-color': '#cbd5e1',
             '--border-primary': '#cbd5e1',
