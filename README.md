@@ -4,6 +4,8 @@
 
 A cross-platform desktop application for recording and managing case notes during digital forensic investigations. Built with Go (Wails v2) and React, dfnotes-go provides a structured, tamper-evident note-taking system with a verifiable chain of custody for all entries.
 
+> **Before you start: case export needs 7-Zip.** dfnotes-go does not include it. Install the 7-Zip command-line program before your first case so that File > Export Case works: [7-Zip](https://www.7-zip.org/) on Windows (default folder), `sudo apt install p7zip-full` on Linux, `brew install sevenzip` on macOS. Everything else, including the PDF report, works without it. Details are under [Requirements](#requirements).
+
 ---
 
 ## What It Does
