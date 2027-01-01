@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"dfnotes-go/internal/crypto"
 	"dfnotes-go/internal/models"
@@ -327,7 +328,7 @@ func (s *NoteService) CommitNote(ctx context.Context, req CommitNoteRequest) (*N
 		if reason == "" {
 			return nil, errors.New("a reason is required to amend a note")
 		}
-		if len(reason) > MaxAmendReason {
+		if utf8.RuneCountInString(reason) > MaxAmendReason {
 			return nil, fmt.Errorf("the reason is too long (limit %d characters)", MaxAmendReason)
 		}
 	}

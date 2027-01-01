@@ -302,3 +302,21 @@ func TestNoReceiptForDamagedChain(t *testing.T) {
 		t.Fatalf("want refusal, got %v", err)
 	}
 }
+
+// The reason limit counts characters, not bytes: 1000 letters of any script
+// are accepted and 1001 are refused.
+func TestAmendReasonLimitCountsCharacters(t *testing.T) {
+	fx := newV2Fixture(t)
+	req := services.CommitNoteRequest{CaseID: fx.caseID, Content: "corrected", AmendsBlockID: fx.notes[0].BlockID}
+	req.Reason = strings.Repeat("\u0436", services.MaxAmendReason)
+	if _, err := fx.a.CommitNote(req); err != nil {
+		t.Fatalf("a %d letter Cyrillic reason was refused: %v", services.MaxAmendReason, err)
+	}
+	req.Content, req.Reason = "corrected again", strings.Repeat("\u0436", services.MaxAmendReason+1)
+	if _, err := fx.a.CommitNote(req); err == nil || !strings.Contains(err.Error(), "too long") {
+		t.Fatalf("a reason one letter over the limit: %v", err)
+	}
+	if got, _ := fx.verdicts(t); strings.Contains(got, "tampered") || !strings.HasSuffix(got, "receipt ok") {
+		t.Fatalf("chain after a long reason: %s", got)
+	}
+}
