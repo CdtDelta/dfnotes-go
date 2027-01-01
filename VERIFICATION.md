@@ -205,6 +205,11 @@ What the program does with an export:
 - It requires the header of each note file (commit time, hashes, evidence item, case
   id) to agree with the signed list, because a person reads that header.
 - It compares image files with `attachments/index.json` and reports them as unsigned.
+- Files that a file manager leaves behind when a folder is browsed are not treated as
+  part of the export: plain files named `.DS_Store`, `Thumbs.db` or `desktop.ini`,
+  and macOS companion files whose names start with `._`. They are never opened, are
+  listed in the report under "Files ignored", and do not change the result. Any other
+  unexpected file in a notes or images folder fails the export.
 - It reads only. It never writes into the export folder, runs anything, or uses the
   network. It opens only the file names an export defines, refuses links and
   oversized files, and treats a format or payload version it does not know as a

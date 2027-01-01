@@ -296,6 +296,7 @@ build/bin/dfnotes-go
 - A separate program on the release page, for the person who receives a case export. It checks an extracted export against the examiner's public key file and reports VERIFIED, FAILED or NOT VERIFIED, with a row per note and a report that can be saved
 - Works by double-click with file pickers (Linux needs `zenity`) or from the command line
 - It checks signatures against the key file only, fails an export that names a different key, fails a note whose file is missing, changed, duplicated or filed elsewhere, and treats anything it does not understand as a failure
+- Files a file manager leaves in a browsed folder (`.DS_Store`, `Thumbs.db`, `desktop.ini`, macOS `._` files) are listed in the report as ignored and do not fail an export. Any other extra file in a notes or images folder does
 - Tested on Linux. The Windows and macOS builds have not been run by anyone yet
 
 **Case export**

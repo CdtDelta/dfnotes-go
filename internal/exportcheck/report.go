@@ -104,6 +104,14 @@ func (r *Report) Text() string {
 		line("%d listed, %d match the export's own list. That list is not signed.", r.Images.Listed, r.Images.Matching)
 	}
 
+	if len(r.Ignored) > 0 {
+		heading("Files ignored")
+		wrap(&b, "These are files that a file manager leaves in folders (macOS and Windows). They were not opened, are not part of the export, and did not affect the result.", "")
+		for _, p := range r.Ignored {
+			line("  %s", p)
+		}
+	}
+
 	heading("What this result does not show")
 	for i, l := range Limits {
 		wrap(&b, l, fmt.Sprintf("%d. ", i+1))

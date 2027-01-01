@@ -579,6 +579,60 @@ func TestImages(t *testing.T) {
 	}
 }
 
+// A folder someone browsed in Finder or Explorer still verifies, and the
+// report names what was skipped. Nothing else gets the same treatment.
+func TestFileManagerLeftoversAreIgnoredAndListed(t *testing.T) {
+	ev := "evidence/" + itemA + "_Laptop/"
+	fx := newFixture(t)
+	leftovers := []string{
+		"master_notes/.DS_Store", "master_notes/Thumbs.db", "master_notes/desktop.ini", "master_notes/._block_001_x.md",
+		"evidence/.DS_Store", "evidence/._" + itemA + "_Laptop", ev + ".DS_Store", ev + "._metadata.json",
+		"attachments/Thumbs.db", "attachments/._index.json", ".DS_Store",
+	}
+	for _, rel := range leftovers {
+		fx.put(rel, []byte("not part of the export"))
+	}
+	rep := fx.own()
+	wantVerdict(t, rep, Verified)
+	if len(rep.Ignored) != len(leftovers)-1 { // the one at the top is outside every checked folder
+		t.Fatalf("ignored %v", rep.Ignored)
+	}
+	text := rep.Text()
+	if !strings.Contains(text, "Files ignored") || !strings.Contains(text, "master_notes/._block_001_x.md") {
+		t.Errorf("report does not list the ignored files:\n%s", text)
+	}
+
+	stillFail := map[string]func(fx *fixture){
+		"other hidden file":            func(fx *fixture) { fx.put("master_notes/.hidden", []byte("x")) },
+		"name in another case":         func(fx *fixture) { fx.put("master_notes/thumbs.DB", []byte("x")) },
+		"name with a suffix":           func(fx *fixture) { fx.put("master_notes/.DS_Store.md", []byte("x")) },
+		"extra image":                  func(fx *fixture) { fx.put("attachments/extra.png", []byte("x")) },
+		"folder named .DS_Store":       func(fx *fixture) { fx.put("master_notes/.DS_Store/note.md", []byte("x")) },
+		"folder named ._x in evidence": func(fx *fixture) { fx.put("evidence/._x/note.md", []byte("x")) },
+		"link named .DS_Store": func(fx *fixture) {
+			if err := os.Symlink("/etc/hostname", filepath.Join(fx.dir, "master_notes", ".DS_Store")); err != nil {
+				t.Skip("no symlinks here")
+			}
+		},
+	}
+	for name, add := range stillFail {
+		t.Run(name, func(t *testing.T) {
+			fx := newFixture(t)
+			add(fx)
+			if rep := fx.own(); rep.Verdict != Failed {
+				t.Fatalf("verdict %s, ignored %v", rep.Verdict, rep.Ignored)
+			}
+		})
+	}
+
+	// A leftover name does not excuse a note: a note file replaced by one
+	// still fails that note.
+	fx = newFixture(t)
+	p := filepath.Join(fx.dir, filepath.FromSlash(fx.notes[0].file))
+	os.Rename(p, filepath.Join(filepath.Dir(p), "._hidden-note"))
+	wantVerdict(t, fx.own(), Failed, 1)
+}
+
 func TestKeyFileProblems(t *testing.T) {
 	fx := newFixture(t)
 	bad := filepath.Join(t.TempDir(), "key.json")

@@ -112,6 +112,33 @@ type Report struct {
 	NotesFailed int
 
 	Images ImageReport
+
+	// Ignored lists file manager leftovers found in the export's folders.
+	// They are never opened and do not affect the verdict.
+	Ignored []string
+}
+
+// leftover reports whether a directory entry is a file that a file manager
+// writes into folders a person browses: .DS_Store and "._" companion files on
+// macOS, Thumbs.db and desktop.ini on Windows. Only a plain file with one of
+// these names counts. Such a file is never opened; it is listed in the report
+// and otherwise left out of the check. Every other unexpected file still
+// fails the export.
+func leftover(e dirEntry) bool {
+	if !e.regular {
+		return false
+	}
+	switch e.name {
+	case ".DS_Store", "Thumbs.db", "desktop.ini":
+		return true
+	}
+	return strings.HasPrefix(e.name, "._")
+}
+
+func (r *Report) ignore(p string) {
+	if len(r.Ignored) < maxProblemsShown {
+		r.Ignored = append(r.Ignored, clean(p, 200))
+	}
 }
 
 // ImageReport is the comparison of image files with the export's own list.
@@ -359,6 +386,10 @@ func (r *Report) readNotes(root *os.Root, blocks []chainRecord) ([]verify.Record
 			if e.name == "metadata.json" && filed != "" {
 				continue
 			}
+			if leftover(e) {
+				r.ignore(p)
+				continue
+			}
 			if !e.regular || !strings.HasSuffix(e.name, ".md") {
 				r.fail(fmt.Sprintf("%s is not a note file and does not belong in an export's notes folder", clean(p, 200)))
 				continue
@@ -393,6 +424,10 @@ func (r *Report) readNotes(root *os.Root, blocks []chainRecord) ([]verify.Record
 		evidence = evidence[:maxEvidenceDirs]
 	}
 	for _, e := range evidence {
+		if leftover(e) {
+			r.ignore(path.Join("evidence", e.name))
+			continue
+		}
 		// An item's folder is its id, an underscore, then its name.
 		if !e.dir || len(e.name) < 37 || !reUUID.MatchString(e.name[:36]) || e.name[36] != '_' {
 			r.fail(fmt.Sprintf("evidence/%s is not an evidence item folder the app wrote", clean(e.name, 200)))
@@ -589,6 +624,10 @@ func (r *Report) checkImages(root *os.Root) {
 		return
 	}
 	for _, e := range entries {
+		if leftover(e) && !listed[e.name] {
+			r.ignore(path.Join("attachments", e.name))
+			continue
+		}
 		if !listed[e.name] {
 			problem(fmt.Sprintf("attachments/%s is not in the export's list of images", clean(e.name, 200)))
 		}
