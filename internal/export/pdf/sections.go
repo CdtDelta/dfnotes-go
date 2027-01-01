@@ -779,7 +779,7 @@ func BuildTaskListSection(p *fpdf.Fpdf, tasks []models.Task, evidenceItems []ser
 }
 
 // BuildChainVerificationSection renders the Chain Verification section.
-func BuildChainVerificationSection(p *fpdf.Fpdf, result verify.Result) (int, int) {
+func BuildChainVerificationSection(p *fpdf.Fpdf, result verify.Result, keyFingerprint string) (int, int) {
 	p.AddPage()
 	startPage := p.PageNo()
 	link := sectionHeading(p, "Chain Verification", 0)
@@ -808,6 +808,20 @@ func BuildChainVerificationSection(p *fpdf.Fpdf, result verify.Result) (int, int
 	p.Ln(4)
 	p.SetFont("DejaVu", "", fontSizeBody)
 	p.SetTextColor(30, 30, 30)
+
+	// The key the signatures above were checked against, so a reader can
+	// compare it with the fingerprint of the key file they were given. The
+	// report is not signed: the fingerprint identifies the key, it does not
+	// prove this document.
+	if keyFingerprint != "" {
+		p.SetX(marginLeft)
+		p.MultiCell(bodyWidth, lineHeight, "Examiner signing key fingerprint (SHA-256): "+keyFingerprint, "", "L", false)
+		p.SetTextColor(60, 60, 60)
+		p.SetX(marginLeft)
+		p.MultiCell(bodyWidth, lineHeight, "The results in this section are the application's own check at the time of export. To check a case export independently, use the examiner's public key file and the dfnotes-verify program, and compare the fingerprint above with the one in the key file.", "", "L", false)
+		p.SetTextColor(30, 30, 30)
+		p.Ln(4)
+	}
 
 	// Table: Block # | Block ID | Committed At | Hash | Sig | Link | Verdict
 	// Column widths total 180mm (bodyWidth).

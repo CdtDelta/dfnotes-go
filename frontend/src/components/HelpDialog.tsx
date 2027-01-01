@@ -690,7 +690,8 @@ const helpSections: HelpSection[] = [
                 </p>
                 <h3>Archive Contents</h3>
                 <ul>
-                    <li><code>README.txt</code> -- description and chain verification instructions</li>
+                    <li><code>README.txt</code> -- description of the archive</li>
+                    <li><code>HOW_TO_VERIFY.txt</code> -- a guide for the person who receives the export. See Chain Verification &gt; Letting Someone Else Check an Export</li>
                     <li><code>case_metadata.json</code> -- case metadata in plaintext JSON</li>
                     <li><code>master_notes/</code> -- one markdown file per committed block from Master Notes</li>
                     <li><code>evidence/[ITEM]/</code> -- metadata and block files for each evidence item.
@@ -815,15 +816,53 @@ const helpSections: HelpSection[] = [
                         VERIFICATION.md explains how to examine one.
                     </li>
                 </ul>
-                <h3>Export and Independent Verification</h3>
+                <h3>Letting Someone Else Check an Export</h3>
                 <p>
-                    The 7z case export includes <code>chain_verification.json</code>, which contains the
-                    per-block verification results plus all the raw fields needed for independent
-                    re-verification: content hash, previous-block hash, commit timestamp, block id, and
-                    the base64-encoded Ed25519 signature. The examiner public key is at the top level of
-                    the file as <code>examiner_public_key</code> (hex-encoded). A third party with the
-                    public key can rebuild the signing payload and verify each signature independently.
-                    See <code>VERIFICATION.md</code> in the repository root for the full procedure.
+                    Someone you give a case export to can check it without dfnotes-go. They need three
+                    things: the extracted export, your public key file, and the{' '}
+                    <code>dfnotes-verify</code> program from the dfnotes-go release page.
+                </p>
+                <ol>
+                    <li>
+                        Open File &gt; Settings. Under Security, <strong>Signing key</strong> shows your
+                        key fingerprint. Click <strong>Export Public Key</strong> and save the file. It
+                        holds your public key only and is safe to hand out.
+                    </li>
+                    <li>
+                        Give the key file to the recipient <strong>separately from the export</strong>: a
+                        different message, different media, or in person. Tell them the fingerprint by
+                        phone or in person so they can confirm the file is yours.
+                    </li>
+                    <li>
+                        The recipient extracts the export, starts <code>dfnotes-verify</code>, and picks
+                        the export folder and the key file. <code>HOW_TO_VERIFY.txt</code> inside the
+                        export walks them through it.
+                    </li>
+                </ol>
+                <p>
+                    The key file and the program are not put inside the export on purpose. Anyone who
+                    altered an export could replace whatever is inside it, so a check only means
+                    something when the key and the program arrive another way.
+                </p>
+                <p>The checker gives one of three results:</p>
+                <ul>
+                    <li><strong>VERIFIED</strong> -- every note was signed with the key in the key file, is unchanged, and the chain is unbroken.</li>
+                    <li><strong>FAILED</strong> -- at least one note or the export as a whole did not check out. The report names the notes and the reasons.</li>
+                    <li><strong>NOT VERIFIED</strong> -- no key file was given, so only the export's agreement with itself was checked.</li>
+                </ul>
+                <p>
+                    A passing result has limits, and the checker lists them every time. Notes removed
+                    from the <strong>end</strong> of a case are not detected: the notes that remain still
+                    verify. So tell the recipient how many notes the case has and the time of the last
+                    one. The evidence item a note is filed under, images, and the other files in the
+                    export (audit log, tasks, timeline, case facts, indicators) are not covered by the
+                    signatures.
+                </p>
+                <p>
+                    Your key fingerprint is also printed in the PDF report's Chain Verification section
+                    and written into each export. Every public key export is recorded in the audit log.
+                    See <code>VERIFICATION.md</code> in the repository for the file formats and a short
+                    script that repeats the check by hand.
                 </p>
                 <p>
                     The PDF export chain verification section renders the same results: the chain-intact
@@ -920,6 +959,12 @@ const helpSections: HelpSection[] = [
                     <strong>Lock after idle</strong> sets how many minutes without keyboard or mouse input
                     pass before the app locks itself. The default is 15. Set it to 0 to never lock on idle.
                     See Getting Started &gt; Locking the App.
+                </p>
+                <p>
+                    <strong>Signing key</strong> shows the SHA-256 fingerprint of the key that signs your
+                    notes, and <strong>Export Public Key</strong> saves your public key file for someone
+                    who needs to check your exports. See Chain Verification &gt; Letting Someone Else
+                    Check an Export.
                 </p>
                 <h3>Config File Location</h3>
                 <ul>

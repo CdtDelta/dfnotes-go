@@ -1,6 +1,6 @@
 # dfnotes-go
 
-**Version 0.14.7**
+**Version 0.14.8**
 
 A cross-platform desktop application for recording and managing case notes during digital forensic investigations. Built with Go (Wails v2) and React, dfnotes-go provides a structured, tamper-evident note-taking system with a verifiable chain of custody for all entries.
 
@@ -137,7 +137,8 @@ Beyond integrity, it handles the practical side of forensic case work:
 - User sets a separate archive password at export time (independent of the case password)
 - User selects the save location via a native file dialog
 - Archive contents:
-  - `README.txt` -- description and verification instructions
+  - `README.txt` -- description of the archive
+  - `HOW_TO_VERIFY.txt` -- plain-text guide for the person who receives the export: what they need, where to get the checker, the key fingerprint, the steps, and what a pass does not show
   - `case_metadata.json` -- case metadata in plaintext
   - `master_notes/` -- one markdown file per committed block with hash/signature header
   - `evidence/[ITEM]/` -- metadata.json (includes current_location and archive_location) and block markdown files per evidence item
@@ -208,6 +209,16 @@ A backup is a copy of the database, so the same split applies to it. Anyone who 
 - Each run is logged as a VERIFY audit entry
 - The same engine drives the live note badges, the Chain Verification tab, the 7z export chain_verification.json, and the PDF chain verification section -- all surfaces use identical logic
 
+### Public Key Export and Independent Checking
+- Settings > Security shows the fingerprint (SHA-256) of your signing key and has an **Export Public Key** button. It saves `dfnotes-public-key-<first 8 of the fingerprint>.json`, which holds the public key only
+- Give the key file to whoever needs to check your exports, separately from the export itself, and tell them the fingerprint by phone or in person
+- The recipient checks an extracted export with `dfnotes-verify`, a separate single-file program on the release page for Linux, Windows and macOS. Double-click it and pick the folder and the key file, or run `dfnotes-verify -key KEYFILE EXPORT_FOLDER`
+- Results: **VERIFIED** (every note signed with the key in the key file, unchanged, chain unbroken), **FAILED** (with the notes and reasons), or **NOT VERIFIED** (no key file given)
+- The checker uses the same verification code as the Chain Verification tab, only reads, and never trusts the key written inside the export
+- The fingerprint is also printed in the PDF report's Chain Verification section and written into each export
+- A pass does not show everything: notes removed from the end of a case, the evidence item a note is filed under, images, and the other files in the export are not covered by the signatures. The report lists these limits every time
+- See [VERIFICATION.md](VERIFICATION.md) for the formats and a short Python script that repeats the check
+
 ### User Guide
 - Built-in help accessible from Help > User Guide
 - 15 sections covering all features
@@ -274,6 +285,27 @@ build/bin/dfnotes-go
 ---
 
 ## Changelog
+
+### v0.14.8 (2027-01-01)
+
+**Public key export**
+- Settings > Security shows your signing key's fingerprint and an Export Public Key button, which saves a small JSON file holding the public key only. Each export is recorded in the audit log
+- The fingerprint is printed in the PDF report's Chain Verification section and written into each case export
+
+**Standalone checker: dfnotes-verify**
+- A separate program on the release page, for the person who receives a case export. It checks an extracted export against the examiner's public key file and reports VERIFIED, FAILED or NOT VERIFIED, with a row per note and a report that can be saved
+- Works by double-click with file pickers (Linux needs `zenity`) or from the command line
+- It checks signatures against the key file only, fails an export that names a different key, fails a note whose file is missing, changed, duplicated or filed elsewhere, and treats anything it does not understand as a failure
+- Files a file manager leaves in a browsed folder (`.DS_Store`, `Thumbs.db`, `desktop.ini`, macOS `._` files) are listed in the report as ignored and do not fail an export. Any other extra file in a notes or images folder does
+- Tested on Linux. The Windows and macOS builds have not been run by anyone yet
+
+**Case export**
+- New `HOW_TO_VERIFY.txt` at the top of the archive: a guide for the recipient that says to get the key file and the checker separately from the archive, and why
+- `chain_verification.json` gains `format_version` (2), `examiner_key_fingerprint_sha256`, and `payload_version` on each note. Older exports are still accepted by the checker
+
+**Integrity model**
+- Nothing new is signed and no verification rule changed. The signed payload, hashes and encryption are the same; no migration
+- VERIFICATION.md now describes the key file, the checker, and what a passing result does not show (notes removed from the end of a case are not detected)
 
 ### v0.14.7 (2026-12-31)
 

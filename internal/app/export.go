@@ -17,6 +17,7 @@ import (
 
 	"dfnotes-go/internal/export"
 	exportpdf "dfnotes-go/internal/export/pdf"
+	"dfnotes-go/internal/keyfile"
 	"dfnotes-go/internal/models"
 	"dfnotes-go/internal/services"
 	"dfnotes-go/internal/verify"
@@ -446,6 +447,7 @@ func (a *App) runExportCasePDF() {
 		Attachments:      attachments,
 		AppVersion:       version.AppVersion,
 		VerifyResult:     pdfVerifyResult,
+		KeyFingerprint:   keyfile.Display(keyfile.Fingerprint(ed25519.PublicKey(user.PublicKey))),
 	}
 
 	pdfBytes, err := exportpdf.GenerateCasePDF(req)

@@ -88,6 +88,24 @@ jobs:
           tar -czf dfnotes-go-linux-amd64.tar.gz dfnotes-go
           sha256sum dfnotes-go-linux-amd64.tar.gz > dfnotes-go-linux-amd64.tar.gz.sha256
 
+      # dfnotes-verify is the standalone export checker. It is pure Go with no
+      # cgo, so all three platforms are built here from the same checkout the
+      # tests above just passed on.
+      - name: Build dfnotes-verify (Linux, Windows, macOS)
+        run: |
+          mkdir -p build/verify
+          CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o build/verify/dfnotes-verify-linux-amd64       ./cmd/dfnotes-verify
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o build/verify/dfnotes-verify-windows-amd64.exe ./cmd/dfnotes-verify
+          CGO_ENABLED=0 GOOS=darwin  GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o build/verify/dfnotes-verify-macos-arm64       ./cmd/dfnotes-verify
+          ./build/verify/dfnotes-verify-linux-amd64 -version
+          ls -l build/verify
+
+      - name: Upload dfnotes-verify artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dfnotes-verify
+          path: build/verify/
+
       - name: Upload Linux artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -245,7 +263,7 @@ jobs:
       - name: Generate SHA256SUMS
         run: |
           cd artifacts
-          find . -name "*.tar.gz" -o -name "*.zip" | sort | while read f; do
+          find . -name "*.tar.gz" -o -name "*.zip" -o -name "dfnotes-verify-*" | sort | while read f; do
             sha256sum "$f" | sed 's|  .*/|  |'
           done > SHA256SUMS.txt
           cat SHA256SUMS.txt
@@ -261,4 +279,7 @@ jobs:
             artifacts/dfnotes-go-linux-amd64/dfnotes-go-linux-amd64.tar.gz
             artifacts/dfnotes-go-windows-amd64/dfnotes-go-windows-amd64.zip
             artifacts/dfnotes-go-macos-arm64/dfnotes-go-macos-arm64.tar.gz
+            artifacts/dfnotes-verify/dfnotes-verify-linux-amd64
+            artifacts/dfnotes-verify/dfnotes-verify-windows-amd64.exe
+            artifacts/dfnotes-verify/dfnotes-verify-macos-arm64
             artifacts/SHA256SUMS.txt

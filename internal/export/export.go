@@ -13,9 +13,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
 	"dfnotes-go/internal/ioc"
+	"dfnotes-go/internal/keyfile"
 	"dfnotes-go/internal/models"
 	"dfnotes-go/internal/services"
 	"dfnotes-go/internal/verify"
@@ -70,6 +72,9 @@ type blockRecord struct {
 	ContentHash    string `json:"content_hash"`
 	PrevBlockHash  string `json:"previous_block_hash"`
 	Signature      string `json:"signature"` // base64-encoded raw Ed25519 signature
+	// PayloadVersion names the signing payload the note was signed under, so
+	// a checker knows which rules to apply. A file without it is version 1.
+	PayloadVersion int    `json:"payload_version"`
 	HashValid      bool   `json:"hash_valid"`
 	SignatureValid bool   `json:"signature_valid"`
 	LinkValid      bool   `json:"link_valid"`
@@ -77,16 +82,26 @@ type blockRecord struct {
 	Detail         string `json:"detail"`
 }
 
+// chainVerificationFormatVersion is 2 since the file gained format_version,
+// examiner_key_fingerprint_sha256 and payload_version. Files written before
+// that carry no version and are read as 1.
+const chainVerificationFormatVersion = 2
+
 type chainVerification struct {
-	CaseID            string        `json:"case_id"`
-	CaseNumber        string        `json:"case_number"`
-	ExportedAt        string        `json:"exported_at"`
-	ExaminerPublicKey string        `json:"examiner_public_key"`
-	Blocks            []blockRecord `json:"blocks"`
-	ChainIntact       bool          `json:"chain_intact"`
-	TotalBlocks       int           `json:"total_blocks"`
-	FailedBlocks      int           `json:"failed_blocks"`
-	FirstFailureSeq   int           `json:"first_failure_seq"`
+	FormatVersion     int    `json:"format_version"`
+	CaseID            string `json:"case_id"`
+	CaseNumber        string `json:"case_number"`
+	ExportedAt        string `json:"exported_at"`
+	ExaminerPublicKey string `json:"examiner_public_key"`
+	// ExaminerKeyFingerprint is the SHA-256 of the key above. It is here so a
+	// person can compare it with the fingerprint they were given; it proves
+	// nothing by itself, since whoever alters this file can alter it too.
+	ExaminerKeyFingerprint string        `json:"examiner_key_fingerprint_sha256"`
+	Blocks                 []blockRecord `json:"blocks"`
+	ChainIntact            bool          `json:"chain_intact"`
+	TotalBlocks            int           `json:"total_blocks"`
+	FailedBlocks           int           `json:"failed_blocks"`
+	FirstFailureSeq        int           `json:"first_failure_seq"`
 }
 
 type taskExport struct {
@@ -159,6 +174,41 @@ func ExportCase(
 	}
 	defer os.RemoveAll(tmpDir)
 
+	if err := WriteTree(tmpDir, req, caseData, evidenceItems, masterBlocks, evidenceBlockMap, rawBlocks, indicators, timelineEntries, tasks, caseFacts, progress); err != nil {
+		return "", err
+	}
+
+	// --- create archive ---
+	progress("creating encrypted archive", 85)
+	archivePath := req.ArchivePath
+
+	if err := create7z(archivePath, tmpDir, req.ArchivePassword); err != nil {
+		// Nothing to clean up at archivePath: create7z only puts a finished
+		// archive there, and anything already at that path is left alone.
+		return "", err
+	}
+
+	progress("done", 100)
+	return archivePath, nil
+}
+
+// WriteTree writes the files of a case export into tmpDir, which must exist
+// and be empty. ExportCase archives the result; tests and the export checker's
+// tests read it as a folder.
+func WriteTree(
+	tmpDir string,
+	req ExportRequest,
+	caseData *services.CaseResponse,
+	evidenceItems []services.EvidenceResponse,
+	masterBlocks []services.NoteBlockResponse,
+	evidenceBlockMap map[string][]services.NoteBlockResponse,
+	rawBlocks []models.NoteBlock,
+	indicators []ioc.Indicator,
+	timelineEntries []models.TimelineEntry,
+	tasks []models.Task,
+	caseFacts []models.CaseFact,
+	progress ProgressFunc,
+) error {
 	// --- case_metadata.json ---
 	progress("writing case metadata", 10)
 	meta := caseMetadata{
@@ -175,7 +225,7 @@ func ExportCase(
 		CasePasswordRequired: !caseData.NoCasePassword,
 	}
 	if err := writeJSON(filepath.Join(tmpDir, "case_metadata.json"), meta); err != nil {
-		return "", err
+		return err
 	}
 
 	// The database file is deliberately not part of the archive. It holds
@@ -187,13 +237,13 @@ func ExportCase(
 	progress("writing note blocks", 25)
 	masterDir := filepath.Join(tmpDir, "master_notes")
 	if err := os.MkdirAll(masterDir, 0o700); err != nil {
-		return "", err
+		return err
 	}
 	for i, block := range masterBlocks {
 		filename := fmt.Sprintf("block_%03d_%s.md", i+1, sanitizeTS(block.CreatedAt))
 		content := formatBlockFile(block, "master_notes", i+1)
 		if err := os.WriteFile(filepath.Join(masterDir, filename), []byte(content), 0o600); err != nil {
-			return "", fmt.Errorf("write block %s: %w", block.BlockID, err)
+			return fmt.Errorf("write block %s: %w", block.BlockID, err)
 		}
 	}
 
@@ -201,19 +251,19 @@ func ExportCase(
 	progress("writing evidence items", 40)
 	evidDir := filepath.Join(tmpDir, "evidence")
 	if err := os.MkdirAll(evidDir, 0o700); err != nil {
-		return "", err
+		return err
 	}
 	for _, item := range evidenceItems {
 		dirName := sanitizeDirName(item.EvidenceItemID + "_" + item.Name)
 		itemDir := filepath.Join(evidDir, dirName)
 		if err := os.MkdirAll(itemDir, 0o700); err != nil {
-			return "", err
+			return err
 		}
 
 		// metadata.json
 		evMeta := buildEvidenceMeta(item)
 		if err := writeJSON(filepath.Join(itemDir, "metadata.json"), evMeta); err != nil {
-			return "", err
+			return err
 		}
 
 		// note blocks
@@ -222,7 +272,7 @@ func ExportCase(
 			filename := fmt.Sprintf("block_%03d_%s.md", i+1, sanitizeTS(block.CreatedAt))
 			content := formatBlockFile(block, item.EvidenceItemID, i+1)
 			if err := os.WriteFile(filepath.Join(itemDir, filename), []byte(content), 0o600); err != nil {
-				return "", fmt.Errorf("write evidence block %s: %w", block.BlockID, err)
+				return fmt.Errorf("write evidence block %s: %w", block.BlockID, err)
 			}
 		}
 	}
@@ -239,13 +289,13 @@ func ExportCase(
 		log.Printf("export: %d IOC occurrence(s) reference blocks not in the chain; block_sequence set to 0", missingSeq)
 	}
 	if err := writeJSON(filepath.Join(tmpDir, "ioc_summary.json"), iocSummary); err != nil {
-		return "", err
+		return err
 	}
 
 	// --- timeline.json ---
 	progress("writing timeline", 65)
 	if err := writeJSON(filepath.Join(tmpDir, "timeline.json"), timelineEntries); err != nil {
-		return "", err
+		return err
 	}
 
 	// --- tasks.json ---
@@ -296,7 +346,7 @@ func ExportCase(
 		})
 	}
 	if err := writeJSON(filepath.Join(tmpDir, "tasks.json"), taskExports); err != nil {
-		return "", err
+		return err
 	}
 
 	// --- case_facts.json ---
@@ -322,47 +372,42 @@ func ExportCase(
 		Facts:         factExports,
 	}
 	if err := writeJSON(filepath.Join(tmpDir, "case_facts.json"), factsEnvelope); err != nil {
-		return "", err
+		return err
 	}
 
 	// --- attachments/ ---
 	progress("writing attachments", 72)
 	if err := writeAttachments(tmpDir, req.Attachments, req.MissingAttachments, time.Now()); err != nil {
-		return "", err
+		return err
 	}
 
 	// --- audit_log.json ---
 	progress("writing audit log", 74)
 	if err := writeJSON(filepath.Join(tmpDir, "audit_log.json"), buildAuditLogExport(req.AuditLog, time.Now())); err != nil {
-		return "", err
+		return err
 	}
 
 	// --- chain_verification.json ---
 	progress("verifying chain", 75)
 	cv := buildChainVerification(caseData, rawBlocks, ed25519.PublicKey(req.ExaminerPubKey), req.Decrypt)
 	if err := writeJSON(filepath.Join(tmpDir, "chain_verification.json"), cv); err != nil {
-		return "", err
+		return err
+	}
+
+	// --- HOW_TO_VERIFY.txt ---
+	howTo := buildHowToVerify(cleanLine(caseData.CaseNumber), cv.ExportedAt, req.ExaminerPubKey, len(cv.Blocks))
+	if err := os.WriteFile(filepath.Join(tmpDir, howToVerifyName), []byte(howTo), 0o600); err != nil {
+		return fmt.Errorf("write %s: %w", howToVerifyName, err)
 	}
 
 	// --- README.txt ---
 	progress("writing README", 80)
 	readme := buildREADME(caseData, req.ExaminerName)
 	if err := os.WriteFile(filepath.Join(tmpDir, "README.txt"), []byte(readme), 0o600); err != nil {
-		return "", fmt.Errorf("write README: %w", err)
+		return fmt.Errorf("write README: %w", err)
 	}
 
-	// --- create archive ---
-	progress("creating encrypted archive", 85)
-	archivePath := req.ArchivePath
-
-	if err := create7z(archivePath, tmpDir, req.ArchivePassword); err != nil {
-		// Nothing to clean up at archivePath: create7z only puts a finished
-		// archive there, and anything already at that path is left alone.
-		return "", err
-	}
-
-	progress("done", 100)
-	return archivePath, nil
+	return nil
 }
 
 func create7z(archivePath, srcDir, password string) error {
@@ -455,6 +500,7 @@ func buildChainVerification(caseData *services.CaseResponse, rawBlocks []models.
 			ContentHash:    contentHash,
 			PrevBlockHash:  prevHash,
 			Signature:      sig,
+			PayloadVersion: verify.CurrentPayloadVersion,
 			HashValid:      br.HashValid,
 			SignatureValid: br.SignatureValid,
 			LinkValid:      br.LinkValid,
@@ -464,15 +510,17 @@ func buildChainVerification(caseData *services.CaseResponse, rawBlocks []models.
 	}
 
 	return chainVerification{
-		CaseID:            caseData.CaseID,
-		CaseNumber:        caseData.CaseNumber,
-		ExportedAt:        time.Now().UTC().Format(time.RFC3339),
-		ExaminerPublicKey: pubKeyHex,
-		Blocks:            records,
-		ChainIntact:       res.ChainIntact,
-		TotalBlocks:       res.TotalBlocks,
-		FailedBlocks:      res.FailedBlocks,
-		FirstFailureSeq:   res.FirstFailureSeq,
+		FormatVersion:          chainVerificationFormatVersion,
+		CaseID:                 caseData.CaseID,
+		CaseNumber:             caseData.CaseNumber,
+		ExportedAt:             time.Now().UTC().Format(time.RFC3339),
+		ExaminerPublicKey:      pubKeyHex,
+		ExaminerKeyFingerprint: keyfile.Fingerprint(pubKey),
+		Blocks:                 records,
+		ChainIntact:            res.ChainIntact,
+		TotalBlocks:            res.TotalBlocks,
+		FailedBlocks:           res.FailedBlocks,
+		FirstFailureSeq:        res.FirstFailureSeq,
 	}
 }
 
@@ -530,6 +578,7 @@ tasks.json          - All investigation tasks with status and linked block refer
 case_facts.json     - All case facts (format_version 2; source_ioc_id refers to an indicator).
 audit_log.json      - This case's audit log entries, oldest first. Not signed.
 chain_verification.json - Full hash chain data for independent verification.
+HOW_TO_VERIFY.txt   - How to check this export, for the person who receives it.
 
 The dfnotes-go database is not included. It holds every case in the
 installation, not only this one. Everything in this archive is readable without
@@ -538,28 +587,22 @@ or one of its backups.
 
 VERIFICATION
 ------------
-Each markdown block file contains a header with the block's content hash,
-previous block hash, and examiner ID. The chain_verification.json file
-contains the complete chain in machine-readable form.
-
-To independently verify the chain integrity:
-1. Open chain_verification.json.
-2. For each block, verify content_hash matches the SHA-256 hex digest of the
-   block's plaintext content.
-3. Verify each block's previous_block_hash matches the prior block's content_hash
-   (genesis block has previous_block_hash "genesis").
-4. Rebuild the signing payload by joining these four fields with ASCII 0x1F
-   (Unit Separator) in this exact order:
-     content_hash + 0x1F + previous_block_hash + 0x1F + committed_at + 0x1F + block_id
-   committed_at is RFC3339 UTC truncated to whole seconds.
-5. Use the examiner public key (Ed25519) to verify the base64-decoded signature
-   field against the payload from step 4.
+HOW_TO_VERIFY.txt, next to this file, explains how someone who was given this
+export checks it: with the examiner's public key file and the dfnotes-verify
+program, both obtained separately from this archive. chain_verification.json
+holds the signed fields for every note, and each markdown block file starts
+with a header giving its block id, content hash and previous block hash.
 `,
 		caseData.CaseNumber,
 		time.Now().UTC().Format(time.RFC3339),
 		examiner,
 		version.AppVersion,
 	)
+}
+
+// cleanLine keeps free text from the database on one line of a text file.
+func cleanLine(s string) string {
+	return strings.Join(strings.Fields(s), " ")
 }
 
 func writeJSON(path string, v any) error {

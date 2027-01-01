@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { GetConfig, SaveConfig, GetDBPath, ChooseDirectory, GetBackupStatus, TriggerBackupNow, LoadTemplates, SaveTemplates, GetVersion, GetDocReminderSettings, SaveDocReminderSettings, GetIdleLockMinutes, SaveIdleLockMinutes } from '../../wailsjs/go/app/App';
+import { GetConfig, SaveConfig, GetDBPath, ChooseDirectory, GetBackupStatus, TriggerBackupNow, LoadTemplates, SaveTemplates, GetVersion, GetDocReminderSettings, SaveDocReminderSettings, GetIdleLockMinutes, SaveIdleLockMinutes, GetPublicKeyInfo, ExportPublicKey } from '../../wailsjs/go/app/App';
 import { config, backup } from '../../wailsjs/go/models';
 import { CONFIG_SAVED_EVENT } from '../utils/configEvents';
 import ErrorMessage from '../components/ErrorMessage';
@@ -164,6 +164,32 @@ export default function SettingsPage({ onClose }: SettingsPageProps) {
     const [initialIdleMinutes, setInitialIdleMinutes] = useState(15);
     const [idleSavedMsg, setIdleSavedMsg] = useState('');
     const [idleError, setIdleError] = useState('');
+
+    // Signing key. Loaded by itself so a failure here cannot blank the page.
+    const [keyFingerprint, setKeyFingerprint] = useState('');
+    const [keyMsg, setKeyMsg] = useState('');
+    const [keyError, setKeyError] = useState('');
+    const [keyExporting, setKeyExporting] = useState(false);
+
+    useEffect(() => {
+        GetPublicKeyInfo()
+            .then((info) => setKeyFingerprint(info.display))
+            .catch((err: unknown) => setKeyError(String(err)));
+    }, []);
+
+    const handleExportKey = async () => {
+        setKeyMsg('');
+        setKeyError('');
+        setKeyExporting(true);
+        try {
+            const path = await ExportPublicKey();
+            if (path) setKeyMsg(`Saved to ${path}`);
+        } catch (err: unknown) {
+            setKeyError(String(err));
+        } finally {
+            setKeyExporting(false);
+        }
+    };
 
     const isDirty = cfg !== null && initialCfg !== null && (
         cfg.backup_enabled !== initialCfg.backup_enabled ||
@@ -637,6 +663,37 @@ export default function SettingsPage({ onClose }: SettingsPageProps) {
                                 {idleSavedMsg && (
                                     <span className="text-sm text-green-400">{idleSavedMsg}</span>
                                 )}
+                            </div>
+
+                            <div className="border-t border-gray-700 pt-4">
+                                <h3 className="text-sm text-gray-200 mb-1">Signing key</h3>
+                                <p className="text-xs text-gray-400 mb-2">
+                                    Every note you commit is signed with your key. To let someone check a case export, give them your
+                                    public key file, and give it to them separately from the export (a different message, or in person).
+                                    The file holds your public key only. It cannot be used to sign or to read anything.
+                                </p>
+                                <label htmlFor="key-fingerprint" className="block text-xs text-gray-400 mb-1">Key fingerprint (SHA-256)</label>
+                                <output
+                                    id="key-fingerprint"
+                                    className="block px-3 py-1.5 bg-gray-700 border border-gray-600 rounded text-xs text-gray-200 font-mono break-words select-text"
+                                >
+                                    {keyFingerprint || 'Not available'}
+                                </output>
+                                <p className="mt-1.5 text-xs text-gray-400">
+                                    The same fingerprint is printed in the PDF report and in each case export. Read it to the recipient by
+                                    phone, or show it in person, so they can confirm the key file they hold is yours.
+                                </p>
+                                <div className="flex items-center gap-4 pt-3">
+                                    <button
+                                        onClick={handleExportKey}
+                                        disabled={keyExporting || !keyFingerprint}
+                                        className="px-4 py-1.5 bg-gray-700 hover:bg-gray-600 disabled:opacity-50 text-gray-200 rounded transition-colors text-sm"
+                                    >
+                                        Export Public Key...
+                                    </button>
+                                    {keyMsg && <span className="text-sm text-green-400 break-all">{keyMsg}</span>}
+                                </div>
+                                {keyError && <p className="mt-2 text-xs text-red-400">{keyError}</p>}
                             </div>
                         </div>
                     </section>

@@ -16,6 +16,10 @@ const (
 	VerdictVerified   Verdict = "verified"
 	VerdictTampered   Verdict = "tampered"
 	VerdictChainBreak Verdict = "chain_break"
+	// VerdictCannotVerify is given only to a note read from an export
+	// (Records) whose fields this build cannot interpret. Chain never gives
+	// it. It counts as a failure.
+	VerdictCannotVerify Verdict = "cannot_verify"
 )
 
 // BlockCheck holds the raw per-block check outcomes.
@@ -82,30 +86,66 @@ func BlockIntegrity(b models.NoteBlock, pubKey ed25519.PublicKey, decrypt func([
 // order, oldest first. pubKey is the committing identity's public key. decrypt
 // decrypts a ciphertext body with the active case key.
 func Chain(blocks []models.NoteBlock, pubKey ed25519.PublicKey, decrypt func([]byte) ([]byte, error)) Result {
-	res := Result{TotalBlocks: len(blocks), ChainIntact: true}
-
+	items := make([]chainItem, len(blocks))
 	for i := range blocks {
 		b := blocks[i]
 		check, _ := BlockIntegrity(b, pubKey, decrypt)
-
-		br := BlockResult{
-			Sequence:       i + 1,
-			BlockID:        b.BlockID,
-			CommittedAt:    b.CreatedAt.UTC().Truncate(time.Second).Format(time.RFC3339),
-			IsAmendment:    b.AmendsBlockID != nil,
-			Decrypted:      check.Decrypted,
-			HashChecked:    check.HashChecked,
-			HashValid:      check.HashValid,
-			SignatureValid: check.SignatureValid,
+		it := chainItem{
+			check: check,
+			result: BlockResult{
+				BlockID:     b.BlockID,
+				CommittedAt: b.CreatedAt.UTC().Truncate(time.Second).Format(time.RFC3339),
+				IsAmendment: b.AmendsBlockID != nil,
+			},
+			contentHash:   b.ContentHash,
+			prevHash:      b.PrevHash,
+			noBodyDetail:  "decryption failed (ciphertext altered)",
+			sigFailDetail: "signature invalid (prev-hash, timestamp, id, or signature altered)",
 		}
 		if b.EvidenceItemID != nil {
-			br.EvidenceItemID = *b.EvidenceItemID
+			it.result.EvidenceItemID = *b.EvidenceItemID
 		}
+		items[i] = it
+	}
+	return assemble(items)
+}
+
+// chainItem is one note reduced to what the chain rules need, so that notes
+// from the database (Chain) and notes from an export (Records) go through
+// the same linkage and verdict code.
+type chainItem struct {
+	check       BlockCheck
+	result      BlockResult // identity fields; assemble fills in the rest
+	contentHash string
+	prevHash    string
+	// noBodyDetail is the detail text when the note's text is not available:
+	// a failed decryption in the app, a missing note file in an export.
+	noBodyDetail string
+	// sigFailDetail is the detail text for a signature that does not verify.
+	sigFailDetail string
+	// cannotVerify, when set, says why the note could not be checked at all.
+	// Only Records sets it.
+	cannotVerify string
+}
+
+// assemble applies linkage and verdict precedence to items in chain order,
+// oldest first.
+func assemble(items []chainItem) Result {
+	res := Result{TotalBlocks: len(items), ChainIntact: true}
+
+	for i, it := range items {
+		check := it.check
+		br := it.result
+		br.Sequence = i + 1
+		br.Decrypted = check.Decrypted
+		br.HashChecked = check.HashChecked
+		br.HashValid = check.HashValid
+		br.SignatureValid = check.SignatureValid
 
 		// Linkage. The first positional block is genesis iff its prev_hash is the
 		// literal "genesis". Genesis has no predecessor, so its link is n/a (true).
 		if i == 0 {
-			if b.PrevHash == "genesis" {
+			if it.prevHash == "genesis" {
 				br.IsGenesis = true
 				br.LinkValid = true
 			} else {
@@ -114,21 +154,24 @@ func Chain(blocks []models.NoteBlock, pubKey ed25519.PublicKey, decrypt func([]b
 				br.LinkValid = false
 			}
 		} else {
-			br.LinkValid = b.PrevHash == blocks[i-1].ContentHash
+			br.LinkValid = it.prevHash == items[i-1].contentHash
 		}
 
 		// Verdict precedence: own-block tampering outranks a downstream link break,
 		// so the root cause is named on the block that actually changed.
 		switch {
+		case it.cannotVerify != "":
+			br.Verdict = VerdictCannotVerify
+			br.Detail = it.cannotVerify
 		case !check.Decrypted:
 			br.Verdict = VerdictTampered
-			br.Detail = "decryption failed (ciphertext altered)"
+			br.Detail = it.noBodyDetail
 		case !check.HashValid:
 			br.Verdict = VerdictTampered
 			br.Detail = "content hash mismatch"
 		case !check.SignatureValid:
 			br.Verdict = VerdictTampered
-			br.Detail = "signature invalid (prev-hash, timestamp, id, or signature altered)"
+			br.Detail = it.sigFailDetail
 		case !br.LinkValid:
 			br.Verdict = VerdictChainBreak
 			if i == 0 {
