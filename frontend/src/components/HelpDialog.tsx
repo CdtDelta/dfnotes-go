@@ -701,6 +701,15 @@ const helpSections: HelpSection[] = [
                     restore the backup. The app refuses to open a database written by a newer version
                     than itself.
                 </p>
+                <p>
+                    An earlier version reading an upgraded database shows every note committed by v0.15.0 or later as Unverified, and its Chain Verification reports those notes as TAMPERED (signature invalid), because it does not know the new signing format. Nothing is damaged: open the database in v0.15.0 or later and the notes verify.
+                </p>
+                <p>
+                    Notes committed before v0.10.0 show as TAMPERED (signature invalid) in every later
+                    version. Those versions signed the content hash only, and existing notes are never
+                    re-signed. Their content hashes and chain links are still checked. This alone does
+                    not mean a note was altered.
+                </p>
             </div>
         ),
     },
@@ -880,6 +889,12 @@ const helpSections: HelpSection[] = [
                     shows it. Notes added and removed between two saved receipts are not caught. A case
                     whose notes were all committed before v0.15.0 gets its first receipt with the next
                     note you commit.
+                </p>
+                <p>
+                    In an upgraded case, if every note committed since the upgrade were removed together
+                    with the receipt, what is left looks like a case that has not had a new note yet.
+                    Only a receipt saved outside the database shows that, so save one after the first
+                    note you commit in an upgraded case.
                 </p>
                 <h3>Letting Someone Else Check an Export</h3>
                 <p>

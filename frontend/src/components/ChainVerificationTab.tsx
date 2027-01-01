@@ -46,6 +46,10 @@ export default function ChainVerificationTab({ caseId, onNavigateToBlock }: Chai
     const run = async () => {
         setRunning(true);
         setError('');
+        // Results of earlier receipt actions describe the case as it was
+        // then; a new run must not leave a stale "passed" on screen.
+        setReceiptCheck(null);
+        setReceiptSaved('');
         try {
             const res = await VerifyChain(caseId);
             setResult(res);

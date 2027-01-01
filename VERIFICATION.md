@@ -210,10 +210,17 @@ A break is consistent with this cause when all of the following hold:
 This is an explanation to weigh, not proof that nothing was altered. A deleted block
 normally leaves a `previous_block_hash` that matches no block in the export.
 
----
-
 Under payload version 2 this cannot happen: the link is to the note saved just before
 it and the note's number is signed.
+
+### Notes committed before v0.10.0
+
+Versions before v0.10.0 signed the content hash only. v0.10.0 introduced the
+four-field payload and did not re-sign existing notes, so a note committed before
+v0.10.0 shows TAMPERED -- "signature invalid" in every later version. Its content
+hash and its chain link are still checked. This alone does not mean the note was
+altered, and it cannot be told apart by the signature from a note whose signed
+fields were changed.
 
 ---
 
@@ -351,15 +358,19 @@ The program prints the list that applies with every report.
    notes and commit or export again, producing a new receipt. A receipt the examiner
    saved earlier and gave you separately closes that for every note that existed when
    it was saved. Notes added and removed again between two receipts are not caught.
-2. **Older notes.** For notes signed under payload version 1, the evidence item a note
+2. **An upgraded case cut back to its older notes.** If every version 2 note and the
+   receipt are removed, what remains is a version 1 chain with no receipt, which is
+   also what a case looks like before its first version 2 note. A separately saved
+   receipt shows it.
+3. **Older notes.** For notes signed under payload version 1, the evidence item a note
    is filed under and the images it shows are not signed. The report says how many
    notes are version 1.
-3. **Chain of custody entries and everything else in the export.** The audit log,
+4. **Chain of custody entries and everything else in the export.** The audit log,
    tasks, timeline, case facts, indicators, chain of custody entries, case details
    and the PDF report are not signed.
-4. **The times.** A note's commit time is signed, so it has not been changed since,
+5. **The times.** A note's commit time is signed, so it has not been changed since,
    but it is the time of the examiner's computer.
-5. **Who holds the key.** A pass shows the notes were signed with the key in the key
+6. **Who holds the key.** A pass shows the notes were signed with the key in the key
    file. That the key is the examiner's rests on how the key file was received.
 
 ### What is in the export

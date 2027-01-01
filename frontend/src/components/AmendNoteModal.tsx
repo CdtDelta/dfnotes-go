@@ -86,7 +86,7 @@ export default function AmendNoteModal({ caseId, block, evidenceItems, onClose, 
             </div>
             <div>
                 <div className={MODAL_LABEL}>Amended text</div>
-                <NoteEditor caseId={caseId} content={content} onChange={setContent} evidenceItems={evidenceItems} />
+                <NoteEditor caseId={caseId} content={content} onChange={setContent} evidenceItems={evidenceItems} heading="Amended text" />
             </div>
             {unchanged && content.trim() !== '' && (
                 <p className="text-xs text-[var(--text-muted)]">Change the text to commit an amendment.</p>

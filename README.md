@@ -219,6 +219,7 @@ A backup is a copy of the database, so the same split applies to it. Anyone who 
 - **Check Against Receipt** compares the case with a receipt file saved earlier and says whether every note that existed then is still there
 - Limits: the receipt is signed with the same key as the notes, so it protects against someone without your login. Only a copy saved outside the database protects against notes being removed and a new receipt written. Notes added and removed between two saved receipts are not caught
 - A case whose notes were all committed before v0.15.0 gets its first receipt with the next note
+- In an upgraded case, if every note committed since the upgrade were removed together with the receipt, what is left is the older notes with no receipt, which is also how a case looks before its first new note. Only a receipt saved outside the database shows that. Save one after the first note you commit in an upgraded case
 
 ### Public Key Export and Independent Checking
 - Settings > Security shows the fingerprint (SHA-256) of your signing key and has an **Export Public Key** button. It saves `dfnotes-public-key-<first 8 of the fingerprint>.json`, which holds the public key only
@@ -235,6 +236,7 @@ A backup is a copy of the database, so the same split applies to it. Anyone who 
 - Back up the database, install the new version and open the database as usual. There is no need to start fresh: a database from any earlier version upgrades in place, and all schema changes a database has missed are applied in order. The app also makes its own copy of the database before it changes the schema
 - Existing notes are not changed or re-signed and keep verifying under the rules they were signed with. Each gets a note number from the order it was saved in. Notes you commit from now on are signed under payload version 2
 - The upgrade is one way. After v0.15.0 has opened a database, earlier versions can still open and read it but cannot add notes to it (the database refuses and says to use v0.15.0 or later). To go back, restore the backup
+- Earlier versions reading an upgraded database show every note committed by v0.15.0 or later as Unverified, and their Chain Verification reports those notes as TAMPERED (signature invalid), because they do not know the new signing format. Nothing is damaged: open the database in v0.15.0 or later and the notes verify
 - v0.15.0 and later refuse to open a database written by a newer version than themselves
 
 ### User Guide
@@ -288,6 +290,7 @@ build/bin/dfnotes-go
 ## Known Limitations
 
 - **False chain breaks from v0.14.0 and earlier:** if two notes were committed within the same second, or the system clock moved back between notes, those versions could link a note to the wrong previous note. An unaltered case then shows CHAIN BREAK. The link is part of the signed data, so v0.14.1 prevents new cases of this but does not change existing ones. See [VERIFICATION.md](VERIFICATION.md) for how to examine one.
+- **Notes committed before v0.10.0 show as TAMPERED (signature invalid):** those versions signed the content hash only. v0.10.0 changed what a signature covers and did not re-sign existing notes, so their signatures do not verify under any later version. The content hash and chain link of each such note are still checked. This is the same in every version since v0.10.0 and does not by itself mean a note was altered
 - **Image clipboard paste** does not work on Linux due to WebKit2GTK Bug 218519. Use the "Attach Image" button in the editor toolbar to attach images via the native file dialog.
 - **IOC detection in code spans:** IOC patterns match content inside inline code spans (backtick-wrapped text). A hash or CVE inside a code span will be detected and highlighted.
 - **Unix file paths** are detected by the backend and appear in the IOC Summary tab but are not highlighted in the committed block view (too many false positives in rendered markdown).
