@@ -15,6 +15,10 @@ const (
 	IOCTypeFile        IOCType = "file"
 	IOCTypeRegistryKey IOCType = "registry_key"
 	IOCTypeCVE         IOCType = "cve"
+	// IOCTypeUserAgent is never detected automatically: a User-Agent string
+	// is free text. It is assigned by hand, then matched exactly in later
+	// notes like any other known indicator.
+	IOCTypeUserAgent IOCType = "user_agent"
 )
 
 type IOCStatus string

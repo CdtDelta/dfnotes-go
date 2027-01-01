@@ -5,6 +5,7 @@ import {
 } from '../../wailsjs/go/app/App';
 import { models, services } from '../../wailsjs/go/models';
 import ErrorMessage from './ErrorMessage';
+import { formatFactType } from '../utils/factTypes';
 
 interface CaseFactsTabProps {
     caseId: string;
@@ -23,17 +24,6 @@ interface BlockEntry {
 
 const INPUT_CLASS = 'w-full px-3 py-1.5 bg-gray-800 border border-gray-700 rounded text-sm text-gray-100 focus:outline-none focus:border-blue-500 placeholder-gray-600';
 const LABEL_CLASS = 'block text-xs text-gray-400 mb-1';
-
-function formatFactType(t: string): string {
-    const special: Record<string, string> = {
-        ip_address: 'IP Address',
-        mac_address: 'MAC Address',
-        os_version: 'OS Version',
-        account_sid: 'Account SID',
-        url: 'URL',
-    };
-    return special[t] ?? t.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
-}
 
 export default function CaseFactsTab({ caseId, evidenceItems, onNavigateToBlock, iocVersion, preAddValue, onPreAddConsumed }: CaseFactsTabProps) {
     const [facts, setFacts] = useState<models.CaseFact[]>([]);

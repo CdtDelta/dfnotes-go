@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, useCallback, ReactNode } from 'react';
 import { GetConfig, SaveConfig } from '../../wailsjs/go/app/App';
-import { THEMES, lightThemes } from '../themes';
+import { DEFAULT_THEME, THEMES, lightThemes } from '../themes';
 
 interface ThemeContextValue {
     activeTheme: string;
@@ -8,7 +8,7 @@ interface ThemeContextValue {
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
-    activeTheme: 'forensic-dark',
+    activeTheme: DEFAULT_THEME,
     setTheme: () => {},
 });
 
@@ -17,26 +17,29 @@ export function useTheme() {
 }
 
 function applyTheme(key: string) {
-    const theme = THEMES.find((t) => t.key === key) ?? THEMES[0];
+    const theme = THEMES.find((t) => t.key === key) ?? THEMES.find((t) => t.key === DEFAULT_THEME) ?? THEMES[0];
     const root = document.documentElement;
     Object.entries(theme.vars).forEach(([prop, value]) => {
         root.style.setProperty(prop, value as string);
     });
-    root.style.setProperty('--color-scheme', lightThemes.has(key) ? 'light' : 'dark');
+    const scheme = lightThemes.has(theme.key) ? 'light' : 'dark';
+    root.style.setProperty('--color-scheme', scheme);
+    // index.css keys its light-theme status colors on this attribute.
+    root.dataset.scheme = scheme;
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-    const [activeTheme, setActiveTheme] = useState('forensic-dark');
+    const [activeTheme, setActiveTheme] = useState(DEFAULT_THEME);
 
     useEffect(() => {
         GetConfig()
             .then((cfg) => {
-                const key = cfg.theme || 'forensic-dark';
+                const key = cfg.theme || DEFAULT_THEME;
                 setActiveTheme(key);
                 applyTheme(key);
             })
             .catch(() => {
-                applyTheme('forensic-dark');
+                applyTheme(DEFAULT_THEME);
             });
     }, []);
 

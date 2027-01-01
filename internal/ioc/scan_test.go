@@ -2,6 +2,7 @@ package ioc
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -33,6 +34,33 @@ func TestFindKnownValuesFileMatches(t *testing.T) {
 		want := []KnownMatch{{IndicatorID: "f1", Type: IOCTypeFile, RawValue: "NTUSER.DAT"}}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("FindKnownValues(%q) = %+v, want %+v", content, got, want)
+		}
+	}
+}
+
+// A User-Agent string is long, has spaces and punctuation, and is matched
+// exactly as written.
+func TestFindKnownValuesUserAgent(t *testing.T) {
+	const ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+	known := []Indicator{candidate("u1", IOCTypeUserAgent, ua)}
+	for _, content := range []string{
+		"User-Agent: " + ua,
+		"the request used `" + ua + "` again",
+		"\"" + ua + "\"",
+	} {
+		got := FindKnownValues(content, known)
+		want := []KnownMatch{{IndicatorID: "u1", Type: IOCTypeUserAgent, RawValue: ua}}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("FindKnownValues(%q) = %+v, want %+v", content, got, want)
+		}
+	}
+	for _, content := range []string{
+		strings.ToLower(ua),
+		ua + "1",
+		strings.Replace(ua, "Chrome/120", "Chrome/121", 1),
+	} {
+		if got := FindKnownValues(content, known); len(got) != 0 {
+			t.Errorf("FindKnownValues(%q) = %+v, want no match", content, got)
 		}
 	}
 }

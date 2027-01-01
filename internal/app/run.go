@@ -77,7 +77,7 @@ func Run(assets fs.FS) error {
 			Assets:     assets,
 			Middleware: csp.Middleware(),
 		},
-		BackgroundColour: &options.RGBA{R: 27, G: 38, B: 54, A: 1},
+		BackgroundColour: &options.RGBA{R: 248, G: 250, B: 252, A: 1}, // Light theme background, the default
 		Menu:             createMenu(app),
 		OnStartup:        app.startup,
 		OnShutdown:       app.shutdown,

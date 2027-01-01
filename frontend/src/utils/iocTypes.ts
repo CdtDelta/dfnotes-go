@@ -10,7 +10,8 @@ export type IOCType =
     | 'file_path'
     | 'file'
     | 'registry_key'
-    | 'cve';
+    | 'cve'
+    | 'user_agent';
 
 export type IOCStatus = 'detected' | 'confirmed' | 'false_positive' | 'promoted';
 

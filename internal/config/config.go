@@ -26,9 +26,14 @@ type Config struct {
 // written before the setting existed.
 const DefaultIdleLockMinutes = 15
 
+// DefaultTheme applies to a new installation and to a config file with no
+// theme in it. A theme already saved in config.json is kept. Keep it the same
+// as DEFAULT_THEME in frontend/src/themes.ts.
+const DefaultTheme = "light"
+
 func DefaultConfig() Config {
 	return Config{
-		Theme:                      "forensic-dark",
+		Theme:                      DefaultTheme,
 		BackupEnabled:              false,
 		BackupIntervalH:            6,
 		BackupKeepCount:            10,

@@ -222,6 +222,9 @@ func BuildCaseFactsSection(p *fpdf.Fpdf, facts []models.CaseFact, evidenceItems 
 // formatFactType converts a snake_case fact type to a display-formatted string.
 // Known abbreviations are fully uppercased; other words are title-cased.
 func formatFactType(t string) string {
+	if t == "user_agent" {
+		return "User-Agent"
+	}
 	acronyms := map[string]string{
 		"ip":  "IP",
 		"mac": "MAC",

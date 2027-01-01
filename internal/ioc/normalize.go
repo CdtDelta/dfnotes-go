@@ -33,8 +33,9 @@ func MatchKey(iocType IOCType, raw string) string {
 		}
 		return v
 	default:
-		// ipv4 keeps leading zeros as written. file is exact match because
-		// splitting a merged key later is lossy, while merging later is not.
+		// ipv4 keeps leading zeros as written. file and user_agent are exact
+		// match because splitting a merged key later is lossy, while merging
+		// later is not.
 		return v
 	}
 }

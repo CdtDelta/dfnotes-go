@@ -342,7 +342,7 @@ export default function CaseCreatePage() {
                         <button
                             type="button"
                             onClick={() => navigate('/')}
-                            className="flex-1 bg-gray-700 hover:bg-gray-600 text-white py-2 px-4 rounded transition-colors"
+                            className="flex-1 bg-gray-700 hover:bg-gray-600 text-gray-100 py-2 px-4 rounded transition-colors"
                         >
                             Cancel
                         </button>

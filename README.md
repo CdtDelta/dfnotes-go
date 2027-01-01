@@ -1,6 +1,6 @@
 # dfnotes-go
 
-**Version 0.15.1**
+**Version 0.15.2**
 
 A cross-platform desktop application for recording and managing case notes during digital forensic investigations. Built with Go (Wails v2) and React, dfnotes-go provides a structured, tamper-evident note-taking system with a verifiable chain of custody for all entries.
 
@@ -65,6 +65,7 @@ Beyond integrity, it handles the practical side of forensic case work:
 - Matching folds case where the type is case-insensitive (domains, emails, hashes, CVEs, registry keys, Windows paths, URL scheme and host); IPv6 addresses are compared in canonical form; the manual "file" type and Unix paths match exactly
 - Common forensic file extensions (for example .dat, .evtx, .pf, .lnk, .pcap) are not detected as domains
 - Manual "file" type for standalone filenames (e.g. NTUSER.DAT) -- not auto-detected, assignable when marking a value manually or via type correction
+- Manual "User-Agent" type for browser and tool User-Agent strings -- not auto-detected because the text is free-form; matched exactly as written and not defanged
 - Manual IOC creation from selected text: highlight any text in a committed block, right-click, choose "Mark as IOC" -- type is pre-selected via pattern matching, value is pre-filled and editable
 - Manual IOCs propagate automatically to notes committed after the mark, recorded with detection method "propagated"; notes committed before the mark are not rescanned
 - Marking a value that is already tracked in that note shows a message instead of an error
@@ -81,7 +82,7 @@ Beyond integrity, it handles the practical side of forensic case work:
 ### Case Facts
 - Dedicated tab (after Case Overview, before Master Notes) for informational investigation artifacts
 - Stores items like subject usernames, machine hostnames, IP addresses, OS versions, timezones, and similar reference data that are informational rather than indicators of compromise
-- 16 predefined types (username, hostname, IP address, MAC address, OS version, timezone, email address, account SID, full name, phone number, device serial, URL, file path, domain, registry key, custom)
+- 17 predefined types (username, hostname, IP address, MAC address, OS version, timezone, email address, account SID, full name, phone number, device serial, URL, file path, domain, registry key, User-Agent, custom)
 - Each fact has a type, description, value, optional evidence item association, optional source block link, and optional notes
 - Quick entry from committed block view: highlight text, right-click, choose "Add as Case Fact" to open the add form pre-populated with the selection
 - IOCs can be promoted directly to Case Facts from the IOC Summary tab or from the right-click context menu in block view -- promotion sets the IOC to a "promoted" status (plain text in block view) and creates the fact with provenance back to the source IOC
@@ -124,7 +125,7 @@ Beyond integrity, it handles the practical side of forensic case work:
 - Tag filtering on notes and evidence list
 
 ### Theming
-- 11 themes selectable from View > Theme: Forensic Dark (default), Classic Dark, High Contrast, Light, Solarized Dark, Monokai, Dracula, Nord, Gruvbox, Matrix, Forensic Blue
+- 11 themes selectable from View > Theme: Light (default), Forensic Dark, Classic Dark, High Contrast, Solarized Dark, Monokai, Dracula, Nord, Gruvbox, Matrix, Forensic Blue
 - Applied immediately, persisted across restarts
 
 ### Backup
@@ -309,6 +310,19 @@ build/bin/dfnotes-go
 ---
 
 ## Changelog
+
+### v0.15.2 (2027-01-01)
+
+**Light is the default theme**
+- A new installation starts on the Light theme. A theme already saved on a computer is kept, and that includes Forensic Dark on an installation that never opened the theme picker: the old default was written to the settings file, so it cannot be told apart from a choice. View > Theme changes it at any time
+- The window is light while the app starts, before the saved theme is applied
+
+**User-Agent type for IOCs and Case Facts**
+- **User-Agent** can be chosen when marking selected text as an IOC, when correcting an indicator's type in the IOC Summary tab, and as a Case Fact type. Promoting a User-Agent IOC pre-selects the User-Agent fact type
+- User-Agent strings are not detected automatically, because the text is free-form. Once one is marked, notes committed later that contain the same string are linked to it like any other indicator. The string is matched exactly as written (letter case included) and is shown without defanging
+- Mark as IOC pre-selects User-Agent when the selection starts like one (for example `Mozilla/5.0 (...)` or a `User-Agent:` header), instead of picking up a URL or domain inside it
+- In the Light theme, status colors are readable: the chain verification and chain receipt banners, Verified and pass text, evidence type and status badges, IOC type and status labels, warnings and error text now use dark text on pale tints. Muted text in Light is darker. Other themes look as before. The Back buttons in the setup wizard and the new case form follow the theme
+- The database is upgraded to schema 20 on first open, to let the indicator table accept the new type. A snapshot is written next to the database first, as for every upgrade. Indicators, occurrences and case facts are copied unchanged; notes, signatures and chain receipts are not touched. v0.15.1 refuses to open an upgraded database. Releases before v0.15.0 do not have that check and still open it (they cannot add notes, as described for the v0.15.0 upgrade); do not go back to one without restoring the snapshot or a backup
 
 ### v0.15.1 (2027-01-01)
 

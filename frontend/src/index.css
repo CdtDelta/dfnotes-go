@@ -3,31 +3,31 @@
 @tailwind utilities;
 
 :root {
-  --bg-primary: #1b2636;
-  --bg-secondary: #1f2d3d;
-  --bg-tertiary: #243447;
-  --text-primary: #e2e8f0;
-  --text-secondary: #94a3b8;
+  --bg-primary: #f8fafc;
+  --bg-secondary: #f1f5f9;
+  --bg-tertiary: #e2e8f0;
+  --text-primary: #1e293b;
+  --text-secondary: #475569;
   --text-muted: #64748b;
-  --text-error: #f87171;
-  --border-color: #334155;
-  --border-primary: #334155;
-  --border-accent-bright: #3b82f6;
-  --bg-accent: rgba(59,130,246,0.2);
-  --accent-primary: #3b82f6;
+  --text-error: #b91c1c;
+  --border-color: #cbd5e1;
+  --border-primary: #cbd5e1;
+  --border-accent-bright: #2563eb;
+  --bg-accent: rgba(37,99,235,0.1);
+  --accent-primary: #2563eb;
   --accent-secondary: #1d4ed8;
-  --color-hover-bg: #243447;
-  --color-scheme: dark;
-  --select-bg: #1f2d3d;
-  --select-text: #e2e8f0;
-  --option-bg: #1f2d3d;
-  --option-text: #e2e8f0;
-  --ioc-detected-bg: rgba(250,189,47,0.25);
-  --ioc-detected-text: #fabd2f;
-  --ioc-confirmed-bg: rgba(249,38,114,0.25);
-  --ioc-confirmed-text: #fca5a5;
-  --ioc-fp-bg: rgba(100,100,100,0.2);
-  --ioc-fp-text: #666;
+  --color-hover-bg: #e2e8f0;
+  --color-scheme: light;
+  --select-bg: #f1f5f9;
+  --select-text: #1e293b;
+  --option-bg: #f1f5f9;
+  --option-text: #1e293b;
+  --ioc-detected-bg: rgba(255,235,59,0.6);
+  --ioc-detected-text: #5a4a00;
+  --ioc-confirmed-bg: rgba(229,57,53,0.15);
+  --ioc-confirmed-text: #b71c1c;
+  --ioc-fp-bg: rgba(150,150,150,0.2);
+  --ioc-fp-text: #999;
 }
 
 @layer base {
@@ -257,3 +257,67 @@
     font-size: 0.8rem;
     font-weight: 600;
 }
+
+/* Light themes: readable versions of the fixed status colors.
+   Components use Tailwind colors chosen for dark backgrounds (pale text such
+   as text-green-400, dark tints such as bg-red-900/50). Under a light theme
+   ThemeContext sets data-scheme="light" on <html>, and these rules swap each
+   of them for a dark text color or a pale tint of the same hue. Dark themes
+   are not affected. Pale text on a solid badge (text-*-100) is left alone.
+   src/utils/lightScheme.test.ts fails when a
+   component uses such a class that has no rule here. Hover rules come last
+   so they win over the base rules. */
+[data-scheme="light"] { --color-success: #166534; }
+[data-scheme="light"] .bg-amber-800 { background-color: #fef3c7; }
+[data-scheme="light"] .bg-amber-900 { background-color: #fef3c7; }
+[data-scheme="light"] .bg-amber-900\/30 { background-color: #fef3c7; }
+[data-scheme="light"] .bg-amber-900\/40 { background-color: #fef3c7; }
+[data-scheme="light"] .bg-blue-900 { background-color: #dbeafe; }
+[data-scheme="light"] .bg-blue-900\/20 { background-color: #dbeafe; }
+[data-scheme="light"] .bg-blue-900\/50 { background-color: #dbeafe; }
+[data-scheme="light"] .bg-cyan-900 { background-color: #cffafe; }
+[data-scheme="light"] .bg-cyan-900\/50 { background-color: #cffafe; }
+[data-scheme="light"] .bg-green-900\/30 { background-color: #dcfce7; }
+[data-scheme="light"] .bg-green-900\/40 { background-color: #dcfce7; }
+[data-scheme="light"] .bg-green-900\/50 { background-color: #dcfce7; }
+[data-scheme="light"] .bg-purple-900 { background-color: #f3e8ff; }
+[data-scheme="light"] .bg-purple-900\/50 { background-color: #f3e8ff; }
+[data-scheme="light"] .bg-red-800\/60 { background-color: #b91c1c; }
+[data-scheme="light"] .bg-red-900 { background-color: #fee2e2; }
+[data-scheme="light"] .bg-red-900\/10 { background-color: #fee2e2; }
+[data-scheme="light"] .bg-red-900\/20 { background-color: #fee2e2; }
+[data-scheme="light"] .bg-red-900\/30 { background-color: #fee2e2; }
+[data-scheme="light"] .bg-red-900\/50 { background-color: #fee2e2; }
+[data-scheme="light"] .bg-red-900\/90 { background-color: #fee2e2; }
+[data-scheme="light"] .bg-teal-900 { background-color: #ccfbf1; }
+[data-scheme="light"] .bg-violet-900 { background-color: #ede9fe; }
+[data-scheme="light"] .bg-yellow-900 { background-color: #fef9c3; }
+[data-scheme="light"] .bg-yellow-900\/20 { background-color: #fef9c3; }
+[data-scheme="light"] .bg-yellow-900\/50 { background-color: #fef9c3; }
+[data-scheme="light"] .text-amber-200 { color: #92400e; }
+[data-scheme="light"] .text-amber-200\/80 { color: #92400e; }
+[data-scheme="light"] .text-amber-300 { color: #92400e; }
+[data-scheme="light"] .text-amber-400 { color: #92400e; }
+[data-scheme="light"] .text-amber-500 { color: #92400e; }
+[data-scheme="light"] .text-blue-300 { color: #1d4ed8; }
+[data-scheme="light"] .text-blue-400 { color: #1d4ed8; }
+[data-scheme="light"] .text-cyan-300 { color: #155e75; }
+[data-scheme="light"] .text-green-300 { color: #166534; }
+[data-scheme="light"] .text-green-400 { color: #166534; }
+[data-scheme="light"] .text-purple-300 { color: #6b21a8; }
+[data-scheme="light"] .text-red-200 { color: #b91c1c; }
+[data-scheme="light"] .text-red-300 { color: #b91c1c; }
+[data-scheme="light"] .text-red-400 { color: #b91c1c; }
+[data-scheme="light"] .text-teal-300 { color: #115e59; }
+[data-scheme="light"] .text-violet-300 { color: #5b21b6; }
+[data-scheme="light"] .text-yellow-200 { color: #854d0e; }
+[data-scheme="light"] .text-yellow-300 { color: #854d0e; }
+[data-scheme="light"] .text-yellow-400 { color: #854d0e; }
+[data-scheme="light"] .ring-white\/20 { --tw-ring-color: rgba(15,23,42,0.3); }
+[data-scheme="light"] .hover\:text-amber-400:hover { color: #92400e; }
+[data-scheme="light"] .hover\:text-blue-300:hover { color: #1d4ed8; }
+[data-scheme="light"] .hover\:text-blue-400:hover { color: #1d4ed8; }
+[data-scheme="light"] .hover\:text-green-400:hover { color: #166534; }
+[data-scheme="light"] .hover\:text-red-400:hover { color: #b91c1c; }
+[data-scheme="light"] .hover\:text-red-100:hover { color: #7f1d1d; }
+[data-scheme="light"] .hover\:text-white:hover { color: var(--text-primary); }
