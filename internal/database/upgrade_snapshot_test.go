@@ -62,19 +62,44 @@ func TestOpenNotifyReportsAnUpgrade(t *testing.T) {
 // A file with the snapshot name must always be a complete snapshot. The copy
 // is written under a .tmp name, and what an interrupted upgrade left behind
 // under that name is removed by the next one.
+//
+// Folder and database names with characters a file name pattern treats as
+// special are covered: the cleanup once used such a pattern on the full path
+// and found nothing in a folder like "Cases [2026]".
 func TestSnapshotIsNeverLeftHalfWrittenUnderItsName(t *testing.T) {
+	cases := []struct{ name, folder, stem string }{
+		{"plain names", "cases", "dfnotes"},
+		{"brackets in the folder name", "Cases [2026]", "dfnotes"},
+		{"brackets in the database name", "cases", "notes [lab-2]"},
+		{"brackets in both", "Cases [2026] {a,b}", "dfnotes [1]"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), tc.folder)
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			checkSnapshotCleanup(t, dir, tc.stem)
+		})
+	}
+}
+
+func checkSnapshotCleanup(t *testing.T, dir, stem string) {
+	t.Helper()
 	latest := latestVersion(t)
-	dir := t.TempDir()
-	path := filepath.Join(dir, "dfnotes.db")
+	path := filepath.Join(dir, stem+".db")
 	openAtVersion(t, path, latest-1).Close()
 
 	// What a close during the copy leaves: an unfinished file and SQLite's
 	// journal beside it. Plus files that only look similar and must stay.
-	stale := filepath.Join(dir, "dfnotes.pre-migration-v18-to-v19-20261231T000000Z.db.tmp")
+	stale := filepath.Join(dir, stem+".pre-migration-v18-to-v19-20261231T000000Z.db.tmp")
+	finished := stem + ".pre-migration-v17-to-v18-20261230T000000Z.db"
 	keep := []string{
-		filepath.Join(dir, "dfnotes.pre-migration-v17-to-v18-20261230T000000Z.db"),   // a finished snapshot
+		filepath.Join(dir, finished), // a finished snapshot
 		filepath.Join(dir, "other.pre-migration-v18-to-v19-20261231T000000Z.db.tmp"), // another database's
-		filepath.Join(dir, "notes.db.tmp"),
+		filepath.Join(dir, "x"+stem+".pre-migration-v18-to-v19-20261231T000000Z.db.tmp"),
+		filepath.Join(dir, stem+".db.tmp"),
+		filepath.Join(dir, stem+".pre-migration-notes.txt"),
 	}
 	for _, f := range append([]string{stale, stale + "-journal"}, keep...) {
 		if err := os.WriteFile(f, []byte("leftover"), 0o600); err != nil {
@@ -106,7 +131,7 @@ func TestSnapshotIsNeverLeftHalfWrittenUnderItsName(t *testing.T) {
 	var snapshots []string
 	for _, e := range entries {
 		name := e.Name()
-		if !strings.HasPrefix(name, "dfnotes.pre-migration-") || strings.Contains(name, "v17-to-v18") {
+		if !strings.HasPrefix(name, stem+".pre-migration-v") || name == finished {
 			continue
 		}
 		if strings.HasSuffix(name, snapshotTempSuffix) || strings.HasSuffix(name, "-journal") {

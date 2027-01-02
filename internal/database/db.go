@@ -330,19 +330,30 @@ const snapshotTempSuffix = ".tmp"
 // rollback journals SQLite kept beside them. Only files this package names
 // that way are matched. Failures are logged, not returned: a leftover file
 // must not stop the upgrade.
+//
+// The folder is listed and the names compared as plain text. A pattern match
+// on the full path (filepath.Glob) reads characters such as square brackets
+// in a folder name as part of the pattern and then finds nothing.
 func removeUnfinishedSnapshots(dir, stem string) {
-	pattern := filepath.Join(dir, stem+".pre-migration-v*-to-v*-*.db"+snapshotTempSuffix)
-	for _, glob := range []string{pattern, pattern + "-journal"} {
-		matches, err := filepath.Glob(glob)
-		if err != nil {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	prefix := stem + ".pre-migration-v"
+	unfinished := ".db" + snapshotTempSuffix
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasPrefix(name, prefix) {
 			continue
 		}
-		for _, m := range matches {
-			if err := os.Remove(m); err != nil && !os.IsNotExist(err) {
-				log.Printf("could not remove unfinished snapshot %s: %v", m, err)
-			} else {
-				log.Printf("Removed unfinished pre-migration snapshot %s", m)
-			}
+		if !strings.HasSuffix(name, unfinished) && !strings.HasSuffix(name, unfinished+"-journal") {
+			continue
+		}
+		full := filepath.Join(dir, name)
+		if err := os.Remove(full); err != nil && !os.IsNotExist(err) {
+			log.Printf("could not remove unfinished snapshot %s: %v", full, err)
+		} else {
+			log.Printf("Removed unfinished pre-migration snapshot %s", full)
 		}
 	}
 }
