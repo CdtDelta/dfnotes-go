@@ -13,7 +13,7 @@
   "info": {
     "companyName": "Tom Yarrish",
     "productName": "dfnotes-go",
-    "productVersion": "0.15.2",
+    "productVersion": "0.15.3",
     "copyright": "Copyright (c) 2026 Tom Yarrish",
     "comments": "Tamper-evident digital forensic case notes"
   }

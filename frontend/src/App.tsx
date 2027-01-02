@@ -7,7 +7,7 @@ import ConfirmDialog from './components/ConfirmDialog';
 import Modal, { MODAL_BUTTON_PRIMARY } from './components/Modal';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
-import LoadingSpinner from './components/LoadingSpinner';
+import StartupScreen from './components/StartupScreen';
 import ThemePicker from './components/ThemePicker';
 import HelpDialog from './components/HelpDialog';
 import BackupNotification from './components/BackupNotification';
@@ -22,7 +22,7 @@ import SettingsPage from './pages/SettingsPage';
 const ACTIVITY_REPORT_MS = 15000;
 
 function AppRouter() {
-    const { appState, sessionLocked } = useAuth();
+    const { appState, sessionLocked, startupPhase, startupError } = useAuth();
     const [showThemePicker, setShowThemePicker] = useState(false);
     const [showHelpDialog, setShowHelpDialog] = useState(false);
     const [settingsOpen, setSettingsOpen] = useState(false);
@@ -135,7 +135,30 @@ function AppRouter() {
     }, []);
 
     if (appState === 'loading') {
-        return <LoadingSpinner />;
+        return <StartupScreen phase={startupPhase} />;
+    }
+
+    if (appState === 'startup-error') {
+        return (
+            <div className="min-h-screen flex items-center justify-center p-4">
+                <div className="w-full max-w-md space-y-4">
+                    <h1 className="text-lg font-semibold">dfnotes-go could not start</h1>
+                    <p className="text-sm text-gray-400">
+                        The database could not be checked. Nothing was changed. Close dfnotes-go and
+                        start it again; if this keeps happening, the message below says why.
+                    </p>
+                    <p className="text-sm font-mono break-all bg-gray-800 border border-gray-700 rounded-lg p-3">
+                        {startupError}
+                    </p>
+                    <button
+                        onClick={() => window.location.reload()}
+                        className="w-full px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded text-sm font-medium transition-colors"
+                    >
+                        Try Again
+                    </button>
+                </div>
+            </div>
+        );
     }
 
     if (appState === 'setup') {
