@@ -18,7 +18,10 @@ func (a *App) GetVersion() string {
 }
 
 // GetConfig returns the current application configuration.
+// It waits for the settings file to be read, not for the database: the page
+// asks for the theme as soon as it loads.
 func (a *App) GetConfig() config.Config {
+	a.start.waitConfig()
 	return *a.cfg
 }
 
@@ -32,6 +35,7 @@ func (a *App) ChooseDirectory() (string, error) {
 
 // SaveConfig persists the updated configuration to disk.
 func (a *App) SaveConfig(cfg config.Config) error {
+	a.start.wait()
 	if err := a.checkConfigChange(cfg); err != nil {
 		return err
 	}

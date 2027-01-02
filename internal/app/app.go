@@ -25,7 +25,9 @@ type App struct {
 	dbMissing bool // cfg.DatabasePath set but file absent
 	// dbStartupError is set when the configured database exists but could not
 	// be opened at startup. CheckFirstLaunch shows it and exits.
-	dbStartupError  string
+	dbStartupError string
+	// start tracks startup, which Wails runs beside the page. See startup.go.
+	start           startupState
 	session         *services.Session
 	identityService *services.IdentityService
 	caseService     *services.CaseService
@@ -53,7 +55,16 @@ func NewApp() *App {
 	return &App{}
 }
 
+// startup loads the configuration and opens the configured database.
+//
+// Wails calls it on its own goroutine while the window loads the page, so
+// the page can call bindings before it has finished, and it can take a long
+// time: opening a database that needs an upgrade copies the whole database
+// first. Every binding the page may call before login waits for it (see
+// startup.go), and the page shows a wait screen until GetStartupStatus
+// reports that it is done.
 func (a *App) startup(ctx context.Context) {
+	defer a.start.finish()
 	a.ctx = ctx
 	a.emit = func(event string, data ...interface{}) {
 		wailsruntime.EventsEmit(ctx, event, data...)
@@ -66,6 +77,7 @@ func (a *App) startup(ctx context.Context) {
 		log.Fatalf("failed to load config: %v", err)
 	}
 	a.cfg = cfg
+	a.start.configLoaded()
 
 	// An export that was killed mid-run leaves decrypted case data in the
 	// system temp folder.
@@ -83,6 +95,7 @@ func (a *App) startup(ctx context.Context) {
 		return
 	}
 
+	a.start.setPhase(StartupOpening)
 	if err := a.openDatabase(cfg.DatabasePath); err != nil {
 		// Do not exit here: no window exists yet, so the user would see the
 		// app fail to start with no reason given. The frontend's first call,
@@ -109,11 +122,13 @@ func startupDatabaseMessage(path string, err error) string {
 }
 
 func (a *App) openDatabase(path string) error {
-	db, err := database.Open(path)
+	db, err := database.OpenNotify(path, func(from, to int) {
+		log.Printf("Upgrading database at %s from schema %d to %d", path, from, to)
+		a.start.setPhase(StartupUpgrading)
+	})
 	if err != nil {
 		return err
 	}
-	a.db = db
 	log.Printf("Database initialized at %s", path)
 
 	userRepo := database.NewUserRepo(db)
@@ -148,6 +163,8 @@ func (a *App) openDatabase(path string) error {
 	a.taskService = services.NewTaskService(taskRepo, a.noteService, a.session)
 	a.noteBlockRepo = noteBlockRepo
 	a.auditRepo = auditRepo
+	// Last, so that anything that sees a database also sees its services.
+	a.db = db
 	return nil
 }
 

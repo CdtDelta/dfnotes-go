@@ -1,6 +1,6 @@
 # dfnotes-go
 
-**Version 0.15.2**
+**Version 0.15.3**
 
 A cross-platform desktop application for recording and managing case notes during digital forensic investigations. Built with Go (Wails v2) and React, dfnotes-go provides a structured, tamper-evident note-taking system with a verifiable chain of custody for all entries.
 
@@ -173,6 +173,8 @@ Beyond integrity, it handles the practical side of forensic case work:
 
 ### Database Location
 - Database location is configurable at first launch and changeable at any time in Settings
+- The setup screen can open a database that already exists (Open Existing Database) instead of creating a new one; you log in with that database's password
+- While the database is opened at startup the window shows a wait screen, and "Upgrading your database..." when a new version has to upgrade it first
 - Move: closes connection, copies file, verifies integrity via SHA-256, deletes original, reopens at new path
 - Point: validates schema of an existing database file, switches to it without touching the original
 - Do not open the live database with other tools while dfnotes-go is running; work on a backup or an export instead
@@ -310,6 +312,22 @@ build/bin/dfnotes-go
 ---
 
 ## Changelog
+
+### v0.15.3 (2027-01-02)
+
+**Fix: setup screen shown during a database upgrade**
+- Starting a new version on a database that needed an upgrade could show the new-user setup screen instead of the login page. The window asked whether this was a first launch while the database was still being copied to its pre-migration snapshot and upgraded, and was told there was no database yet. It happened whenever the upgrade took longer than the window took to load, which a database of a few hundred megabytes is enough for. Starting the app again gave the login page, because the upgrade had finished by then
+- The window now waits for the database. It shows **Opening your database...**, or **Upgrading your database...** with a short explanation while the snapshot and upgrade run, and only then the login page. Nothing is asked of the backend before it is ready, and the backend itself makes the early calls wait
+- No data was at risk from the wrong screen by itself: quitting left the database either fully upgraded or untouched. Two things reachable from it are now closed. Creating a new database from that screen pointed the settings at the new, empty file, so every later start showed setup until the real database was selected again; creating a database is now refused once a database with an identity is open. Opening the existing file from that screen started a second upgrade beside the first, which failed with a database error and left an extra snapshot; it now waits as well
+- A problem while checking the database at startup shows the reason with a Try Again button. It used to fall through to the setup screen
+
+**Open Existing Database on the setup screen**
+- The setup screen's first step has an **Open Existing Database...** button with a normal open-file dialog. It opens a database you already use and goes to its login page. Before, the only way was to type or browse to the file as if creating it, which made the system's save dialog ask whether to overwrite it (nothing was overwritten)
+- A database from an older version opened this way is upgraded, with its snapshot, like any other
+
+**Pre-migration snapshots**
+- The snapshot is written under a name ending in `.tmp` and renamed once it has passed its integrity check, the way backups already are. Closing the app while the copy was being written used to leave a file with the snapshot's final name that opened as an empty database. An unfinished `.tmp` file is removed by the next upgrade
+- No database change in this release: the schema stays at 20, and notes, signatures and chain receipts are not touched
 
 ### v0.15.2 (2027-01-01)
 

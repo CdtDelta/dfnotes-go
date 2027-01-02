@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -55,9 +56,25 @@ func (a *App) ChooseDBSavePath() (string, error) {
 // InitializeDatabase creates a new database at path, saves the path to config,
 // and initializes all services. Returns a "FILE_EXISTS:..." error if a file already
 // exists at path so the wizard can offer to open it instead.
+//
+// It is the setup wizard's call and is refused once a database with an
+// identity is open: creating a new one then would point the settings at an
+// empty database and make the real one look lost.
 func (a *App) InitializeDatabase(path string) error {
+	a.start.wait()
+	if a.identityExists() {
+		return errors.New("a database is already open; use Change Location in Settings to switch to another one")
+	}
+	if a.dbStartupError != "" {
+		return errNotReady
+	}
 	if _, err := os.Stat(path); err == nil {
 		return fmt.Errorf("FILE_EXISTS: a database file already exists at %s", path)
+	}
+	if a.db != nil {
+		// A database the wizard created earlier and never gave an identity.
+		a.db.Close()
+		a.db = nil
 	}
 	if err := a.openDatabase(path); err != nil {
 		return fmt.Errorf("initialize database: %w", err)
@@ -69,6 +86,7 @@ func (a *App) InitializeDatabase(path string) error {
 // MoveDatabase copies the current database to newPath, verifies integrity via
 // SHA-256, updates config, and removes the original. The case must be locked.
 func (a *App) MoveDatabase(newPath string) error {
+	a.start.wait()
 	if err := a.requireLogin(); err != nil {
 		return err
 	}
@@ -118,6 +136,10 @@ func (a *App) PointDatabase(newPath string) error {
 	// With no database open, or one the setup wizard has just created and
 	// not finished, there is nobody to log in as, and this is how the user
 	// picks an existing database instead.
+	a.start.wait()
+	if a.dbStartupError != "" {
+		return errNotReady
+	}
 	if a.identityExists() {
 		if err := a.requireLogin(); err != nil {
 			return err
@@ -177,6 +199,7 @@ func (a *App) TriggerBackupNow() error {
 
 // GetDBPath returns the path of the currently open database file.
 func (a *App) GetDBPath() string {
+	a.start.waitConfig()
 	if a.cfg.DatabasePath != "" {
 		return a.cfg.DatabasePath
 	}

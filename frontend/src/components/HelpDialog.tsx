@@ -709,6 +709,22 @@ const helpSections: HelpSection[] = [
                     are not changed or re-signed and keep verifying as before.
                 </p>
                 <p>
+                    When a new version needs a newer database format, the first start shows{' '}
+                    <strong>Upgrading your database...</strong> while it saves a snapshot next to the
+                    database (named like <code>dfnotes.pre-migration-v19-to-v20-&lt;time&gt;.db</code>)
+                    and then upgrades it. The snapshot is a full copy, so this can take a few minutes
+                    for a large database. Keep the app open until the login page appears. Closing it
+                    part way does no harm to the database: each upgrade step is either finished or
+                    undone, and the next start carries on. An unfinished snapshot has a name ending
+                    in <code>.tmp</code> and is removed at that next start, so a file with the
+                    snapshot name is always a complete copy.
+                </p>
+                <p>
+                    Snapshots are not removed automatically. Once you are satisfied with the upgraded
+                    database, delete them or move them to where you keep backups; a snapshot is
+                    protected exactly as the database is.
+                </p>
+                <p>
                     The upgrade to v0.15.0 is one way. Afterwards, earlier versions can still open and
                     read the database but cannot add notes to it. To go back to an earlier version,
                     restore the backup. The app refuses to open a database written by a newer version
@@ -1088,6 +1104,16 @@ const helpSections: HelpSection[] = [
                     to move the database to a new path (the file is moved and the original is deleted),
                     or to point the application at a different existing database (the original file is
                     untouched). The case must be locked before changing the database location.
+                </p>
+                <p>
+                    On a computer with no database set up yet, the setup screen offers two choices:
+                    create a new database at a path you choose, or{' '}
+                    <strong>Open Existing Database...</strong> to pick a database you already use,
+                    for example one copied from another computer. An existing database keeps its
+                    identity: you log in with its password, and no new identity is created. If the
+                    setup screen ever appears on a computer where you already have a database, do
+                    not create a new one; use Open Existing Database, or close the app and start it
+                    again.
                 </p>
                 <p>
                     Do not open the live database with other tools, such as a SQLite browser, while

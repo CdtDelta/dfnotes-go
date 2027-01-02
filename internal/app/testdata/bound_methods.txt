@@ -44,6 +44,7 @@ GetIndicatorLinkedFacts func(*App, string) ([]models.CaseFact, error)
 GetLinkedTasks func(*App, string) ([]models.Task, error)
 GetNoteDraft func(*App, string, string) (services.NoteDraft, error)
 GetPublicKeyInfo func(*App) (app.PublicKeyInfo, error)
+GetStartupStatus func(*App) string
 GetTemplatePlaceholders func(*App, string) ([]string, error)
 GetTimelineEntries func(*App, string) ([]models.TimelineEntry, error)
 GetUserInfo func(*App) (*services.LoginScreenInfo, error)

@@ -68,6 +68,7 @@ func createMenu(app *App) *menu.Menu {
 // Wails makes every exported method of a bound value callable from the page.
 func Run(assets fs.FS) error {
 	app := NewApp()
+	app.start.expect()
 
 	err := wails.Run(&options.App{
 		Title:  "dfnotes-go",

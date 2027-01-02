@@ -31,13 +31,26 @@ var goMigrations = map[int]func(tx *sql.Tx) error{
 
 type DB struct {
 	*sql.DB
+	// onUpgrade, when set, is called once before pending migrations run on a
+	// database that already holds data, with the schema versions the upgrade
+	// goes from and to. The snapshot and the migrations follow it.
+	onUpgrade func(from, to int)
 }
 
 func Open(path string) (*DB, error) {
+	return OpenNotify(path, nil)
+}
+
+// OpenNotify is Open with a callback that is told when the database needs an
+// upgrade, before the pre-migration snapshot is written. The snapshot copies
+// the whole database, so on a large one the upgrade takes long enough that
+// the caller should tell the user what is going on.
+func OpenNotify(path string, onUpgrade func(from, to int)) (*DB, error) {
 	db, err := openConn(path)
 	if err != nil {
 		return nil, err
 	}
+	db.onUpgrade = onUpgrade
 	if err := db.migrate(path); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
@@ -65,7 +78,7 @@ func openConn(path string) (*DB, error) {
 		return nil, err
 	}
 
-	return &DB{sqlDB}, nil
+	return &DB{DB: sqlDB}, nil
 }
 
 // connectionPragmas are applied to every connection the driver opens, through
@@ -226,6 +239,9 @@ func (db *DB) migrateTo(path string, target int) error {
 	// A brand-new database (version 0) has nothing worth preserving, and
 	// skipping the snapshot when nothing is pending keeps normal opens free.
 	if current > 0 && target > current {
+		if db.onUpgrade != nil {
+			db.onUpgrade(current, target)
+		}
 		snapshot, err := db.snapshot(path, current, target)
 		if err != nil {
 			return fmt.Errorf("pre-migration snapshot: %w", err)
@@ -280,17 +296,55 @@ func (db *DB) migrateTo(path string, target int) error {
 // snapshot copies the database with VACUUM INTO before migrations run, so a
 // one-way schema change can be undone by hand from a consistent copy. Returns
 // the snapshot path.
+//
+// The copy is written under a .tmp name and renamed once it has passed its
+// integrity check, so a file with the snapshot name is always a complete
+// snapshot. If the app is closed while the copy is being written, the
+// unfinished file keeps the .tmp name and the next upgrade removes it.
 func (db *DB) snapshot(path string, from, to int) (string, error) {
 	base := filepath.Base(path)
 	stem := strings.TrimSuffix(base, filepath.Ext(base))
+	dir := filepath.Dir(path)
+	removeUnfinishedSnapshots(dir, stem)
+
 	name := fmt.Sprintf("%s.pre-migration-v%d-to-v%d-%s.db",
 		stem, from, to, time.Now().UTC().Format("20060102T150405Z"))
-	dest := filepath.Join(filepath.Dir(path), name)
+	dest := filepath.Join(dir, name)
+	tmp := dest + snapshotTempSuffix
 
-	if err := db.SnapshotTo(dest); err != nil {
+	if err := db.SnapshotTo(tmp); err != nil {
 		return "", err
 	}
+	if err := os.Rename(tmp, dest); err != nil {
+		return "", fmt.Errorf("rename snapshot: %w", err)
+	}
 	return dest, nil
+}
+
+// snapshotTempSuffix marks a pre-migration snapshot that is still being
+// written.
+const snapshotTempSuffix = ".tmp"
+
+// removeUnfinishedSnapshots deletes pre-migration snapshots of the database
+// named stem that an interrupted upgrade left half written in dir, with the
+// rollback journals SQLite kept beside them. Only files this package names
+// that way are matched. Failures are logged, not returned: a leftover file
+// must not stop the upgrade.
+func removeUnfinishedSnapshots(dir, stem string) {
+	pattern := filepath.Join(dir, stem+".pre-migration-v*-to-v*-*.db"+snapshotTempSuffix)
+	for _, glob := range []string{pattern, pattern + "-journal"} {
+		matches, err := filepath.Glob(glob)
+		if err != nil {
+			continue
+		}
+		for _, m := range matches {
+			if err := os.Remove(m); err != nil && !os.IsNotExist(err) {
+				log.Printf("could not remove unfinished snapshot %s: %v", m, err)
+			} else {
+				log.Printf("Removed unfinished pre-migration snapshot %s", m)
+			}
+		}
+	}
 }
 
 // SnapshotTo writes a complete, consistent copy of the open database to dest

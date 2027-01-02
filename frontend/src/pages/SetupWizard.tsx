@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { SetupIdentity, ConfirmTOTPSetup, InitializeDatabase, GetDefaultDBPath, ChooseDBSavePath, PointDatabase, CheckFirstLaunch } from '../../wailsjs/go/app/App';
+import { SetupIdentity, ConfirmTOTPSetup, InitializeDatabase, GetDefaultDBPath, ChooseDBSavePath, ChooseDBOpenPath, PointDatabase, CheckFirstLaunch } from '../../wailsjs/go/app/App';
 import { ClipboardSetText } from '../../wailsjs/runtime/runtime';
 import { services } from '../../wailsjs/go/models';
 import { useAuth } from '../context/AuthContext';
@@ -15,6 +15,7 @@ export default function SetupWizard() {
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
     const [showFileExistsPrompt, setShowFileExistsPrompt] = useState(false);
+    const [openingExisting, setOpeningExisting] = useState(false);
 
     // DB path state
     const [dbPath, setDbPath] = useState('');
@@ -83,11 +84,32 @@ export default function SetupWizard() {
         }
     };
 
-    const handleOpenExisting = async () => {
+    // Open a database that already exists, picked with an open-file dialog.
+    // Browse above is for the location of a new database and uses a save
+    // dialog, which asks about overwriting when an existing file is picked.
+    const handleChooseExisting = async () => {
+        setError('');
+        setShowFileExistsPrompt(false);
+        let chosen = '';
+        try {
+            chosen = await ChooseDBOpenPath();
+        } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : String(err));
+            return;
+        }
+        if (!chosen) return;
+        setDbPath(chosen);
+        await openExistingAt(chosen);
+    };
+
+    const handleOpenExisting = () => openExistingAt(dbPath.trim());
+
+    const openExistingAt = async (path: string) => {
         setError('');
         setLoading(true);
+        setOpeningExisting(true);
         try {
-            await PointDatabase(dbPath.trim());
+            await PointDatabase(path);
             // An existing database normally has its identity already. Asking
             // for a new one here would be refused by the backend, so go to
             // the login page. Only a database with no identity yet (setup
@@ -103,6 +125,7 @@ export default function SetupWizard() {
             setShowFileExistsPrompt(false);
         } finally {
             setLoading(false);
+            setOpeningExisting(false);
         }
     };
 
@@ -232,12 +255,12 @@ export default function SetupWizard() {
 
                 {step === 'dbpath' && (
                     <div className="space-y-4">
-                        <h2 className="text-lg font-semibold">Database Location</h2>
+                        <h2 className="text-lg font-semibold">New Database</h2>
                         <p className="text-sm text-gray-400">
-                            Choose where to store your case database. The default location is recommended.
+                            Choose where to store a new case database. The default location is recommended.
                         </p>
                         <div>
-                            <label className="block text-sm text-gray-400 mb-1">Database path</label>
+                            <label className="block text-sm text-gray-400 mb-1">New database path</label>
                             <div className="flex gap-2">
                                 <input
                                     type="text"
@@ -248,6 +271,7 @@ export default function SetupWizard() {
                                 />
                                 <button
                                     onClick={handleBrowseDBPath}
+                                    disabled={loading}
                                     className="px-3 py-2 bg-gray-700 hover:bg-gray-600 border border-gray-600 rounded text-sm text-gray-200 transition-colors"
                                 >
                                     Browse
@@ -281,9 +305,25 @@ export default function SetupWizard() {
                                 disabled={loading || !dbPath.trim()}
                                 className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-gray-700 disabled:text-gray-500 text-white py-2 px-4 rounded transition-colors"
                             >
-                                {loading ? 'Creating...' : 'Next'}
+                                {loading && !openingExisting ? 'Creating...' : 'Next'}
                             </button>
                         )}
+                        <div className="border-t border-gray-700 pt-4 space-y-2">
+                            <h2 className="text-lg font-semibold">Already have a database?</h2>
+                            <p className="text-sm text-gray-400">
+                                Open a dfnotes-go database you already use, for example one copied from
+                                another computer. You log in with its existing password. A database from
+                                an older version is upgraded when it is opened, after a snapshot of it is
+                                saved next to it.
+                            </p>
+                            <button
+                                onClick={handleChooseExisting}
+                                disabled={loading}
+                                className="w-full px-4 py-2 bg-gray-700 hover:bg-gray-600 disabled:opacity-50 border border-gray-600 rounded text-sm text-gray-200 transition-colors"
+                            >
+                                {openingExisting ? 'Opening...' : 'Open Existing Database...'}
+                            </button>
+                        </div>
                     </div>
                 )}
 

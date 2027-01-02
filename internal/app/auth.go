@@ -11,7 +11,13 @@ import (
 
 // CheckFirstLaunch returns true if the DB is not yet initialized (no path set),
 // or (false, error) if the configured DB file is missing, or false for normal auth flow.
+//
+// It waits for startup to finish. Startup opens the database beside the page
+// and can take a long time when the database needs an upgrade; answering
+// before that would report "no database" and offer the setup wizard to a
+// user who has one.
 func (a *App) CheckFirstLaunch() (bool, error) {
+	a.start.wait()
 	if a.dbStartupError != "" {
 		// The database exists but is not open. Nothing else in the app can
 		// work, and falling through would offer the setup wizard over a
@@ -26,7 +32,7 @@ func (a *App) CheckFirstLaunch() (bool, error) {
 	if a.dbMissing {
 		return false, fmt.Errorf("database file not found at %s -- the file may have been moved or deleted", a.cfg.DatabasePath)
 	}
-	if a.db == nil {
+	if a.db == nil || a.identityService == nil {
 		return true, nil
 	}
 	_, err := a.identityService.GetFirstUser(a.ctx)
@@ -41,11 +47,19 @@ func (a *App) CheckFirstLaunch() (bool, error) {
 
 // GetUserInfo returns login screen info for the existing user.
 func (a *App) GetUserInfo() (*services.LoginScreenInfo, error) {
+	a.start.wait()
+	if a.db == nil || a.identityService == nil {
+		return nil, errNotReady
+	}
 	return a.identityService.GetLoginScreenInfo(a.ctx)
 }
 
 // SetupIdentity creates the initial user identity and starts the backup scheduler.
 func (a *App) SetupIdentity(req services.SetupRequest) (*services.SetupResponse, error) {
+	a.start.wait()
+	if a.db == nil || a.identityService == nil {
+		return nil, errNotReady
+	}
 	resp, err := a.identityService.Setup(a.ctx, req)
 	if err != nil {
 		return nil, err
@@ -62,6 +76,10 @@ func (a *App) ConfirmTOTPSetup(code string) (bool, error) {
 
 // Login authenticates the user and starts the backup scheduler.
 func (a *App) Login(req services.LoginRequest) (*services.LoginResponse, error) {
+	a.start.wait()
+	if a.db == nil || a.identityService == nil {
+		return nil, errNotReady
+	}
 	resp, err := a.identityService.LoginFirstUser(a.ctx, req)
 	if err != nil {
 		return nil, err
